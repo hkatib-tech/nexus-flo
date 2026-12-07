@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nexus — Trade Smarter, Not Harder</title>
+  <link rel="stylesheet" href="/css/style.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+</head>
+<body>
+
+  <!-- NAV -->
+  <nav class="nav" id="navbar">
+    <div class="nav-inner">
+      <a href="#" class="logo">
+        <span class="logo-mark">N</span>
+        <span class="logo-text">Nexus</span>
+      </a>
+      <ul class="nav-links">
+        <li><a href="#features">Features</a></li>
+        <li><a href="#how">How It Works</a></li>
+        <li><a href="#stats">Results</a></li>
+        <li><a href="#testimonials">Stories</a></li>
+      </ul>
+      <div class="nav-cta">
+        <a href="#" class="btn btn-ghost">Sign In</a>
+        <a href="#" class="btn btn-primary">Get Started Free</a>
+      </div>
+      <button class="hamburger" id="hamburger" aria-label="Toggle menu">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
+    <div class="mobile-menu" id="mobileMenu">
+      <a href="#features">Features</a>
+      <a href="#how">How It Works</a>
+      <a href="#stats">Results</a>
+      <a href="#testimonials">Stories</a>
+      <a href="#" class="btn btn-primary" style="margin-top:8px;">Get Started Free</a>
+    </div>
+  </nav>
+
+  <!-- HERO -->
+  <section class="hero">
+    <div class="hero-bg">
+      <div class="hero-grid"></div>
+      <div class="glow glow-1"></div>
+      <div class="glow glow-2"></div>
+    </div>
+    <div class="container hero-content">
+      <div class="badge">
+        <span class="badge-dot"></span>
+        Now with AI-Powered Market Insights
+      </div>
+      <h1 class="hero-title">
+        Trade with <span class="gradient-text">Clarity</span><br />
+        Not Confusion
+      </h1>
+      <p class="hero-sub">
+        Most new traders lose money because the market is noisy and moves fast. Nexus cuts through that — giving you plain-English signals and the context behind them, so your decisions are yours, not your emotions'.
+      </p>
+      <div class="hero-actions">
+        <a href="/login" class="btn btn-primary btn-lg">Start Trading Smarter</a>
+        <a href="#how" class="btn btn-outline btn-lg">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+          See How It Works
+        </a>
+      </div>
+    </div>
+    <div class="hero-visual container">
+      <div class="dashboard-card">
+        <div class="dash-header">
+          <div class="dash-title">
+            <div class="dash-dot green"></div>
+            <span>Market Overview — Live</span>
+          </div>
+          <span class="dash-time">Updated just now</span>
+        </div>
+        <div class="dash-body">
+          <div class="ticker-row">
+            <div class="ticker-info">
+              <span class="ticker-sym">AAPL</span>
+              <span class="ticker-name">Apple Inc.</span>
+            </div>
+            <div class="ticker-signal buy">BUY</div>
+            <div class="sparkline">
+              <svg viewBox="0 0 80 30" preserveAspectRatio="none"><polyline points="0,25 10,20 20,22 30,12 40,15 50,8 60,10 70,4 80,6" fill="none" stroke="#22c55e" stroke-width="2"/></svg>
+            </div>
+            <div class="ticker-price">
+              <span class="price">$192.43</span>
+              <span class="change up">+2.14%</span>
+            </div>
+          </div>
+          <div class="ticker-row">
+            <div class="ticker-info">
+              <span class="ticker-sym">TSLA</span>
+              <span class="ticker-name">Tesla Inc.</span>
+            </div>
+            <div class="ticker-signal hold">HOLD</div>
+            <div class="sparkline">
+              <svg viewBox="0 0 80 30" preserveAspectRatio="none"><polyline points="0,8 10,12 20,10 30,18 40,14 50,16 60,22 70,18 80,20" fill="none" stroke="#f59e0b" stroke-width="2"/></svg>
+            </div>
+            <div class="ticker-price">
+              <span class="price">$248.91</span>
+              <span class="change down">-0.87%</span>
+            </div>
+          </div>
+          <div class="ticker-row">
+            <div class="ticker-info">
+              <span class="ticker-sym">NVDA</span>
+              <span class="ticker-name">NVIDIA Corp.</span>
+            </div>
+            <div class="ticker-signal buy">BUY</div>
+            <div class="sparkline">
+              <svg viewBox="0 0 80 30" preserveAspectRatio="none"><polyline points="0,28 10,22 20,18 30,14 40,10 50,7 60,5 70,3 80,2" fill="none" stroke="#22c55e" stroke-width="2"/></svg>
+            </div>
+            <div class="ticker-price">
+              <span class="price">$875.20</span>
+              <span class="change up">+4.63%</span>
+            </div>
+          </div>
+          <div class="ticker-row">
+            <div class="ticker-info">
+              <span class="ticker-sym">META</span>
+              <span class="ticker-name">Meta Platforms</span>
+            </div>
+            <div class="ticker-signal sell">SELL</div>
+            <div class="sparkline">
+              <svg viewBox="0 0 80 30" preserveAspectRatio="none"><polyline points="0,5 10,8 20,7 30,14 40,16 50,20 60,18 70,24 80,26" fill="none" stroke="#ef4444" stroke-width="2"/></svg>
+            </div>
+            <div class="ticker-price">
+              <span class="price">$501.77</span>
+              <span class="change down">-1.32%</span>
+            </div>
+          </div>
+        </div>
+        <div class="insight-bar">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#818cf8" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          <span><strong>Nexus Insight:</strong> Tech sector showing strong momentum. NVDA breakout detected above 200-day MA.</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FEATURES -->
+  <section class="section" id="features">
+    <div class="container">
+      <div class="section-label">Platform Features</div>
+      <h2 class="section-title">Everything you need to trade <span class="gradient-text">with confidence</span></h2>
+      <p class="section-sub">We strip away the noise. You get clean signals, plain-English explanations, and a step-by-step path to becoming a smarter trader.</p>
+
+      <div class="features-grid">
+
+        <div class="feature-card feature-card--wide">
+          <div class="feature-icon purple">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 20h20M5 20V10l7-7 7 7v10"/><rect x="9" y="14" width="6" height="6"/></svg>
+          </div>
+          <h3>AI Signal Engine</h3>
+          <p>Our model scans thousands of data points every minute — price action, volume, sentiment, and macro events — and surfaces only the signals that matter for your portfolio.</p>
+          <ul class="feature-list">
+            <li>Real-time BUY / HOLD / SELL signals</li>
+            <li>Confidence score on every recommendation</li>
+            <li>Plain-English reason for each signal</li>
+          </ul>
+        </div>
+
+        <div class="feature-card">
+          <div class="feature-icon blue">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+          </div>
+          <h3>Emotion Guard</h3>
+          <p>A real-time overlay flags when fear or greed may be driving your decisions — and nudges you back to your strategy before you click.</p>
+        </div>
+
+        <div class="feature-card">
+          <div class="feature-icon green">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg>
+          </div>
+          <h3>Guided Learning Path</h3>
+          <p>Short, contextual lessons appear exactly when they are relevant — so you learn chart patterns the moment Nexus spots one in the wild.</p>
+        </div>
+
+        <div class="feature-card">
+          <div class="feature-icon orange">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </div>
+          <h3>Risk Radar</h3>
+          <p>Before you place any trade, Nexus shows your position size risk, portfolio concentration, and maximum drawdown — in seconds.</p>
+        </div>
+
+        <div class="feature-card">
+          <div class="feature-icon pink">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          </div>
+          <h3>Community Pulse</h3>
+          <p>See what verified traders are watching. Aggregate sentiment without the noise of social media echo chambers.</p>
+        </div>
+
+        <div class="feature-card feature-card--wide">
+          <div class="feature-icon teal">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          </div>
+          <h3>Paper Trading Sandbox</h3>
+          <p>Practice every strategy risk-free with live market data. Build your confidence — and your track record — before a single real dollar is on the line.</p>
+          <ul class="feature-list">
+            <li>Live market prices, zero real money</li>
+            <li>Full performance analytics & journal</li>
+            <li>Replay any week in history</li>
+          </ul>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- HOW IT WORKS -->
+  <section class="section section-dark" id="how">
+    <div class="container">
+      <div class="section-label">Simple Process</div>
+      <h2 class="section-title">From sign-up to confident trade in <span class="gradient-text">four steps</span></h2>
+      <div class="steps">
+        <div class="step">
+          <div class="step-number">01</div>
+          <div class="step-body">
+            <h3>Create Your Profile</h3>
+            <p>Tell Nexus your experience level, goals, and risk tolerance. Your dashboard is personalised from the start — beginner-friendly or power-user mode.</p>
+          </div>
+        </div>
+        <div class="step-connector"></div>
+        <div class="step">
+          <div class="step-number">02</div>
+          <div class="step-body">
+            <h3>Browse Simplified Signals</h3>
+            <p>See real-time market data translated into clear insights. No jargon — just actionable information you can understand at a glance.</p>
+          </div>
+        </div>
+        <div class="step-connector"></div>
+        <div class="step">
+          <div class="step-number">03</div>
+          <div class="step-body">
+            <h3>Practice in the Sandbox</h3>
+            <p>Execute your strategy with paper trades. Nexus tracks your decisions and shows you exactly what is working and what to improve.</p>
+          </div>
+        </div>
+        <div class="step-connector"></div>
+        <div class="step">
+          <div class="step-number">04</div>
+          <div class="step-body">
+            <h3>Trade with Conviction</h3>
+            <p>When you are ready, take your strategy live. Nexus stays with you — monitoring, alerting, and coaching every step of the way.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- STATS -->
+  <section class="section" id="stats">
+    <div class="container">
+      <div class="stats-grid">
+        <div class="stat">
+          <div class="stat-number">50K<span>+</span></div>
+          <div class="stat-label">Active traders on the platform</div>
+        </div>
+        <div class="stat">
+          <div class="stat-number">83<span>%</span></div>
+          <div class="stat-label">Report improved decision-making within 30 days</div>
+        </div>
+        <div class="stat">
+          <div class="stat-number">2.4M<span>+</span></div>
+          <div class="stat-label">Signals generated every month</div>
+        </div>
+        <div class="stat">
+          <div class="stat-number">4.9<span>★</span></div>
+          <div class="stat-label">Average user rating across app stores</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TESTIMONIALS -->
+  <section class="section section-dark" id="testimonials">
+    <div class="container">
+      <div class="section-label">Real Stories</div>
+      <h2 class="section-title">Traders who found their <span class="gradient-text">edge with Nexus</span></h2>
+      <div class="testimonials-grid">
+
+        <div class="testimonial">
+          <div class="stars">★★★★★</div>
+          <p>"I had tried three other platforms and quit each time because I felt lost. Nexus was the first one that explained <em>why</em> a signal was generated. Two months in and I finally feel in control."</p>
+          <div class="testimonial-author">
+            <div class="avatar" style="background:#6366f1;">JM</div>
+            <div>
+              <strong>James M.</strong>
+              <span>Beginner trader, 4 months on Nexus</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="testimonial">
+          <div class="stars">★★★★★</div>
+          <p>"The Emotion Guard feature alone is worth it. I used to panic-sell during dips. Now I get a gentle nudge that says 'this looks like fear, not a real exit signal' — and it's always right."</p>
+          <div class="testimonial-author">
+            <div class="avatar" style="background:#22c55e;">SR</div>
+            <div>
+              <strong>Sarah R.</strong>
+              <span>Intermediate trader, 11 months on Nexus</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="testimonial">
+          <div class="stars">★★★★★</div>
+          <p>"I spent six weeks in the paper trading sandbox before going live. When I finally did, I wasn't guessing — I had data proving my strategy worked. That confidence is priceless."</p>
+          <div class="testimonial-author">
+            <div class="avatar" style="background:#f59e0b;">DK</div>
+            <div>
+              <strong>David K.</strong>
+              <span>Self-taught trader, 7 months on Nexus</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- PRICING -->
+  <section class="section" id="pricing">
+    <div class="container">
+      <div class="section-label">Pricing</div>
+      <h2 class="section-title">Start free. Grow at your <span class="gradient-text">own pace.</span></h2>
+      <div class="pricing-grid">
+
+        <div class="pricing-card">
+          <div class="pricing-tier">Starter</div>
+          <div class="pricing-price">$0<span>/mo</span></div>
+          <p class="pricing-desc">Everything you need to get started with confidence.</p>
+          <ul class="pricing-features">
+            <li>5 live signals per day</li>
+            <li>Paper trading sandbox</li>
+            <li>Guided learning path (Level 1)</li>
+            <li>Basic risk radar</li>
+            <li>Community pulse</li>
+          </ul>
+          <a href="#" class="btn btn-outline btn-full">Get Started Free</a>
+        </div>
+
+        <div class="pricing-card pricing-card--featured">
+          <div class="pricing-badge">Most Popular</div>
+          <div class="pricing-tier">Pro</div>
+          <div class="pricing-price">$29<span>/mo</span></div>
+          <p class="pricing-desc">For serious traders ready to sharpen their edge.</p>
+          <ul class="pricing-features">
+            <li>Unlimited signals</li>
+            <li>AI-powered portfolio analysis</li>
+            <li>Full learning library</li>
+            <li>Advanced risk radar</li>
+            <li>Emotion Guard</li>
+            <li>Priority support</li>
+          </ul>
+          <a href="#" class="btn btn-primary btn-full">Start 14-Day Free Trial</a>
+        </div>
+
+        <div class="pricing-card">
+          <div class="pricing-tier">Team</div>
+          <div class="pricing-price">$79<span>/mo</span></div>
+          <p class="pricing-desc">For trading groups, educators, and investment clubs.</p>
+          <ul class="pricing-features">
+            <li>Everything in Pro</li>
+            <li>Up to 10 members</li>
+            <li>Shared watchlists & alerts</li>
+            <li>Group performance dashboard</li>
+            <li>Dedicated onboarding</li>
+          </ul>
+          <a href="#" class="btn btn-outline btn-full">Contact Sales</a>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA -->
+  <section class="section cta-section">
+    <div class="container">
+      <div class="cta-card">
+        <div class="glow glow-cta"></div>
+        <div class="section-label">Get Started Today</div>
+        <h2 class="cta-title">Stop being overwhelmed.<br/>Start trading smarter.</h2>
+        <p>Join 50,000+ traders who use Nexus to cut through market noise and build real trading confidence — for free.</p>
+        <a href="#" class="btn btn-primary btn-lg">Create Your Free Account</a>
+        <p class="cta-note">No credit card · Cancel anytime · Set up in under 2 minutes</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- FOOTER -->
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <a href="#" class="logo">
+          <span class="logo-mark">N</span>
+          <span class="logo-text">Nexus</span>
+        </a>
+        <p>Simplifying markets. Building confident traders.</p>
+      </div>
+      <div class="footer-links">
+        <div class="footer-col">
+          <strong>Product</strong>
+          <a href="#">Features</a>
+          <a href="#">Pricing</a>
+          <a href="#">Changelog</a>
+          <a href="#">Roadmap</a>
+        </div>
+        <div class="footer-col">
+          <strong>Learn</strong>
+          <a href="#">Academy</a>
+          <a href="#">Blog</a>
+          <a href="#">Glossary</a>
+          <a href="#">Webinars</a>
+        </div>
+        <div class="footer-col">
+          <strong>Company</strong>
+          <a href="#">About</a>
+          <a href="#">Careers</a>
+          <a href="#">Press</a>
+          <a href="#">Contact</a>
+        </div>
+        <div class="footer-col">
+          <strong>Legal</strong>
+          <a href="#">Privacy</a>
+          <a href="#">Terms</a>
+          <a href="#">Disclosures</a>
+        </div>
+      </div>
+    </div>
+    <div class="footer-bottom container">
+      <span>&copy; 2026 Nexus Trading Inc. All rights reserved.</span>
+      <span class="footer-disclaimer">Not financial advice. Trading involves risk. Past performance is not indicative of future results.</span>
+    </div>
+  </footer>
+
+  <script src="/js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nexus — Sign In</title>
+  <link rel="stylesheet" href="/css/style.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--bg); }
+
+    .auth-glow-1 { position: fixed; width: 500px; height: 400px; background: rgba(99,102,241,0.12); border-radius: 50%; filter: blur(80px); top: -100px; left: 50%; transform: translateX(-50%); pointer-events: none; }
+    .auth-glow-2 { position: fixed; width: 300px; height: 300px; background: rgba(34,197,94,0.06); border-radius: 50%; filter: blur(60px); bottom: 0; right: 10%; pointer-events: none; }
+
+    .auth-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 40px 36px;
+      width: 100%;
+      max-width: 400px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .auth-logo { display: flex; align-items: center; gap: 10px; justify-content: center; margin-bottom: 28px; }
+    .auth-logo-mark { width: 36px; height: 36px; background: linear-gradient(135deg, #6366f1, #818cf8); border-radius: 9px; display: grid; place-items: center; font-size: 17px; font-weight: 800; color: #fff; }
+    .auth-logo-text { font-size: 20px; font-weight: 800; color: var(--text); }
+
+    .auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--bg); border-radius: 10px; padding: 4px; margin-bottom: 28px; }
+    .auth-tab { padding: 9px; border: none; border-radius: 7px; font-size: 14px; font-weight: 600; cursor: pointer; background: transparent; color: var(--text-muted); transition: all 0.2s; font-family: 'Inter', sans-serif; }
+    .auth-tab.active { background: var(--bg-card); color: var(--text); box-shadow: 0 1px 4px rgba(0,0,0,0.3); }
+
+    .auth-form { display: flex; flex-direction: column; gap: 14px; }
+    .auth-label { display: block; font-size: 12px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 6px; }
+    .auth-input {
+      width: 100%; padding: 12px 14px; background: var(--bg); border: 1px solid var(--border-light);
+      border-radius: 9px; color: var(--text); font-size: 15px; outline: none; font-family: 'Inter', sans-serif;
+      transition: border-color 0.2s; box-sizing: border-box;
+    }
+    .auth-input:focus { border-color: var(--purple); }
+    .auth-input::placeholder { color: var(--text-faint); }
+
+    .auth-btn {
+      width: 100%; padding: 13px; background: var(--purple); color: #fff; border: none;
+      border-radius: 9px; font-size: 15px; font-weight: 700; cursor: pointer;
+      font-family: 'Inter', sans-serif; transition: all 0.2s; margin-top: 4px;
+    }
+    .auth-btn:hover { background: #4f46e5; transform: translateY(-1px); box-shadow: 0 4px 20px rgba(99,102,241,0.4); }
+    .auth-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+    .auth-error {
+      background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.25);
+      color: var(--red); font-size: 13px; padding: 10px 14px; border-radius: 8px;
+      display: none;
+    }
+
+    .auth-footer { text-align: center; margin-top: 20px; font-size: 13px; color: var(--text-faint); }
+
+    .auth-divider { text-align: center; color: var(--text-faint); font-size: 12px; margin: 4px 0; position: relative; }
+    .auth-divider::before, .auth-divider::after { content: ''; position: absolute; top: 50%; width: 42%; height: 1px; background: var(--border); }
+    .auth-divider::before { left: 0; } .auth-divider::after { right: 0; }
+  </style>
+</head>
+<body>
+  <div class="auth-glow-1"></div>
+  <div class="auth-glow-2"></div>
+
+  <div class="auth-card">
+    <div class="auth-logo">
+      <div class="auth-logo-mark">N</div>
+      <span class="auth-logo-text">Nexus</span>
+    </div>
+
+    <div class="auth-tabs">
+      <button class="auth-tab active" id="tabLogin">Sign In</button>
+      <button class="auth-tab" id="tabSignup">Create Account</button>
+    </div>
+
+    <div id="errorMsg" class="auth-error"></div>
+
+    <!-- LOGIN -->
+    <form class="auth-form" id="loginForm">
+      <div>
+        <label class="auth-label">Username</label>
+        <input class="auth-input" type="text" id="loginUser" placeholder="your username" autocomplete="username" />
+      </div>
+      <div>
+        <label class="auth-label">Password</label>
+        <input class="auth-input" type="password" id="loginPass" placeholder="••••••••" autocomplete="current-password" />
+      </div>
+      <button class="auth-btn" type="submit" id="loginBtn">Sign In</button>
+    </form>
+
+    <!-- SIGNUP -->
+    <form class="auth-form" id="signupForm" style="display:none">
+      <div>
+        <label class="auth-label">Username</label>
+        <input class="auth-input" type="text" id="signupUser" placeholder="choose a username" autocomplete="username" />
+      </div>
+      <div>
+        <label class="auth-label">Password</label>
+        <input class="auth-input" type="password" id="signupPass" placeholder="at least 6 characters" autocomplete="new-password" />
+      </div>
+      <button class="auth-btn" type="submit" id="signupBtn">Create Account &amp; Start Trading</button>
+    </form>
+
+    <div class="auth-footer">Paper trading — no real money involved.</div>
+  </div>
+
+  <script>
+    const tabLogin  = document.getElementById('tabLogin');
+    const tabSignup = document.getElementById('tabSignup');
+    const loginForm  = document.getElementById('loginForm');
+    const signupForm = document.getElementById('signupForm');
+    const errorMsg   = document.getElementById('errorMsg');
+
+    function showError(msg) { errorMsg.textContent = msg; errorMsg.style.display = 'block'; }
+    function clearError()   { errorMsg.style.display = 'none'; }
+
+    tabLogin.addEventListener('click', () => {
+      tabLogin.classList.add('active'); tabSignup.classList.remove('active');
+      loginForm.style.display = 'flex'; signupForm.style.display = 'none'; clearError();
+    });
+    tabSignup.addEventListener('click', () => {
+      tabSignup.classList.add('active'); tabLogin.classList.remove('active');
+      signupForm.style.display = 'flex'; loginForm.style.display = 'none'; clearError();
+    });
+
+    loginForm.addEventListener('submit', async (e) => {
+      e.preventDefault(); clearError();
+      const btn = document.getElementById('loginBtn');
+      btn.disabled = true; btn.textContent = 'Signing in…';
+      const res  = await fetch('/auth/login', { method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ username: document.getElementById('loginUser').value, password: document.getElementById('loginPass').value }) });
+      const data = await res.json();
+      if (data.ok) { window.location.href = '/trade'; }
+      else { showError(data.error); btn.disabled = false; btn.textContent = 'Sign In'; }
+    });
+
+    signupForm.addEventListener('submit', async (e) => {
+      e.preventDefault(); clearError();
+      const btn = document.getElementById('signupBtn');
+      btn.disabled = true; btn.textContent = 'Creating account…';
+      const res  = await fetch('/auth/signup', { method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ username: document.getElementById('signupUser').value, password: document.getElementById('signupPass').value }) });
+      const data = await res.json();
+      if (data.ok) { window.location.href = '/trade'; }
+      else { showError(data.error); btn.disabled = false; btn.textContent = 'Create Account & Start Trading'; }
+    });
+  </script>
+</body>
+</html>

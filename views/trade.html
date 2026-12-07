@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nexus — Trade</title>
+  <link rel="stylesheet" href="/css/style.css" />
+  <link rel="stylesheet" href="/css/trade.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+</head>
+<body class="trade-body">
+
+  <!-- NAV -->
+  <nav class="nav scrolled">
+    <div class="nav-inner">
+      <a href="/" class="logo">
+        <span class="logo-mark">N</span>
+        <span class="logo-text">Nexus</span>
+      </a>
+      <div class="trade-nav-center">
+        <div class="paper-badge">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          Paper Trading Mode
+        </div>
+      </div>
+      <div class="nav-cta">
+        <div class="cash-display">
+          <span class="cash-label">Cash</span>
+          <span class="cash-value" id="cashDisplay">$10,000.00</span>
+        </div>
+        <div class="user-pill" id="userPill">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          <span id="userDisplayName">—</span>
+        </div>
+        <button class="btn btn-ghost" id="resetBtn">Reset</button>
+        <button class="btn btn-ghost" id="logoutBtn">Sign Out</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="trade-main">
+    <div class="trade-container">
+
+      <!-- PORTFOLIO SUMMARY -->
+      <div class="portfolio-bar" id="portfolioBar">
+        <div class="portfolio-stat">
+          <span class="ps-label">Total Value</span>
+          <span class="ps-value" id="totalValue">$10,000.00</span>
+        </div>
+        <div class="portfolio-stat">
+          <span class="ps-label">Invested</span>
+          <span class="ps-value" id="investedValue">$0.00</span>
+        </div>
+        <div class="portfolio-stat">
+          <span class="ps-label">Total P&L</span>
+          <span class="ps-value" id="pnlValue">$0.00</span>
+        </div>
+        <div class="portfolio-stat">
+          <span class="ps-label">Open Positions</span>
+          <span class="ps-value" id="posCount">0</span>
+        </div>
+        <div class="portfolio-stat safelock-stat">
+          <div class="safelock-row">
+            <span class="ps-label">Safe Lock</span>
+            <label class="toggle-switch">
+              <input type="checkbox" id="safeLockToggle" />
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+          <div class="safelock-floor-wrap" id="safeLockFloorWrap">
+            <span class="safelock-label">Floor $</span>
+            <input type="number" id="safeLockFloor" class="safelock-input" value="9000" min="1" step="100" />
+            <span class="safelock-pct" id="safeLockPct"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- MAIN GRID -->
+      <div class="trade-grid">
+
+        <!-- LEFT: STOCKS -->
+        <div class="stocks-col">
+          <div class="col-header">
+            <h2>Markets</h2>
+            <span class="live-dot"><span class="badge-dot"></span>Live prices</span>
+          </div>
+
+          <div class="filter-tabs">
+            <button class="filter-tab active" data-filter="all">All</button>
+            <button class="filter-tab" data-filter="day">📈 Day Trade</button>
+            <button class="filter-tab" data-filter="long">🏦 Long Term</button>
+          </div>
+
+          <div class="stock-list" id="stockList">
+            <!-- rendered by JS -->
+          </div>
+        </div>
+
+        <!-- RIGHT: TRADE PANEL + POSITIONS -->
+        <div class="side-col">
+
+          <!-- TRADE PANEL -->
+          <div class="panel" id="tradePanel">
+            <div class="panel-empty" id="panelEmpty">
+              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 3h18v18H3z" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+              <p>Select a stock to trade</p>
+            </div>
+            <div class="panel-form" id="panelForm" style="display:none;">
+              <div class="panel-stock-header">
+                <div>
+                  <div class="panel-sym" id="panelSym">—</div>
+                  <div class="panel-name" id="panelName">—</div>
+                </div>
+                <div class="panel-price-wrap">
+                  <div class="panel-price" id="panelPrice">—</div>
+                  <div class="panel-change" id="panelChange">—</div>
+                </div>
+              </div>
+
+              <div class="tab-row">
+                <button class="tab-btn active" id="tabBuy" data-tab="buy">Buy</button>
+                <button class="tab-btn" id="tabShort" data-tab="short">Short</button>
+                <button class="tab-btn" id="tabSell" data-tab="sell">Sell / Cover</button>
+              </div>
+
+              <div class="form-group">
+                <label>Amount (USD)</label>
+                <div class="input-wrap">
+                  <span class="input-prefix">$</span>
+                  <input type="number" id="amountInput" placeholder="0.00" min="1" step="1" />
+                </div>
+                <div class="quick-amounts">
+                  <button class="quick-btn" data-amount="100">$100</button>
+                  <button class="quick-btn" data-amount="500">$500</button>
+                  <button class="quick-btn" data-amount="1000">$1,000</button>
+                  <button class="quick-btn" data-amount="all">All In</button>
+                </div>
+              </div>
+
+              <div class="order-summary" id="orderSummary">
+                <div class="os-row">
+                  <span>Shares</span>
+                  <span id="sharesCalc">—</span>
+                </div>
+                <div class="os-row">
+                  <span>Price per share</span>
+                  <span id="priceCalc">—</span>
+                </div>
+                <div class="os-row os-total">
+                  <span>Total</span>
+                  <span id="totalCalc">—</span>
+                </div>
+              </div>
+
+              <div class="pnl-hint" id="pnlHint" style="display:none"></div>
+              <button class="btn btn-primary btn-full execute-btn" id="executeBtn">Place Order</button>
+              <div class="order-msg" id="orderMsg"></div>
+            </div>
+          </div>
+
+          <!-- POSITIONS -->
+          <div class="panel positions-panel">
+            <div class="panel-header">
+              <h3>Your Positions</h3>
+            </div>
+            <div id="positionsList">
+              <div class="positions-empty">No open positions yet.</div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- AI CHAT -->
+  <div class="ai-chat-fab" id="chatFab" title="Ask Nexus AI">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+    <span>Ask AI</span>
+  </div>
+
+  <div class="ai-chat-panel" id="chatPanel">
+    <div class="ai-chat-header">
+      <div class="ai-chat-title">
+        <div class="ai-avatar">N</div>
+        <div>
+          <div class="ai-name">Nexus AI</div>
+          <div class="ai-status"><span class="badge-dot"></span>Online</div>
+        </div>
+      </div>
+      <button class="ai-close-btn" id="chatClose">✕</button>
+    </div>
+    <div class="ai-messages" id="aiMessages">
+      <div class="ai-msg ai-msg--bot">
+        <div class="ai-bubble">Hey! I'm Nexus AI — your trading coach. Tap a question below to get started.</div>
+      </div>
+      <div class="ai-suggestions" id="aiSuggestions">
+        <button class="ai-chip">Analyse my portfolio</button>
+        <button class="ai-chip">Best stock to buy now?</button>
+        <button class="ai-chip">Worst stock today?</button>
+        <button class="ai-chip">Where should I put my cash?</button>
+        <button class="ai-chip">Which position should I sell?</button>
+        <button class="ai-chip">Should I go short on anything?</button>
+        <button class="ai-chip">Am I diversified enough?</button>
+        <button class="ai-chip">What's the riskiest stock?</button>
+        <button class="ai-chip">Which stock has the most momentum?</button>
+        <button class="ai-chip">Explain P&L to me</button>
+        <button class="ai-chip">What is short selling?</button>
+        <button class="ai-chip">How do I read % change?</button>
+      </div>
+    </div>
+    <input type="hidden" id="aiInput" />
+    <div style="display:none"><button id="aiSend"></button></div>
+  </div>
+
+  <!-- TOAST -->
+  <div class="toast" id="toast"></div>
+
+  <script src="/js/trade.js"></script>
+</body>
+</html>
