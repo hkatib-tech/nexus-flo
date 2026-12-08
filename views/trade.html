@@ -178,6 +178,8 @@
             </div>
           </div>
 
+          <button class="btn btn-primary btn-full simulate-btn" id="simulateBtn">📈 Simulate</button>
+
         </div>
       </div>
     </div>
@@ -244,6 +246,60 @@
     </div>
   </div>
 
+  <!-- SIMULATOR MODAL -->
+  <div class="modal" id="simModal">
+    <div class="modal-box modal-box--wide">
+      <button class="ai-close-btn modal-close" data-close="simModal">✕</button>
+      <h2>📈 Simulate</h2>
+      <form id="simForm" class="sim-form">
+        <p class="goal-muted">See how an investment could play out, based on how the stocks really moved in the past. Nothing is bought: this is a practice run.</p>
+        <label>Stocks (up to 5)
+          <span class="sim-row"><input type="text" id="simSymbols" placeholder="e.g. NVDA, AAPL" /><button type="button" class="btn btn-ghost" id="simUseMine">Use my positions</button></span>
+        </label>
+        <div class="sim-row">
+          <label>Amount <span class="goal-input">$<input type="number" id="simAmount" value="500" min="1" /></span></label>
+          <label>For <span class="goal-input"><input type="number" id="simLength" value="2" min="1" max="520" /></span>
+            <select id="simUnit" class="sim-select"><option value="days">days</option><option value="weeks">weeks</option><option value="months">months</option><option value="years" selected>years</option></select>
+          </label>
+          <label>Explained by <select id="simAi" class="sim-select"></select></label>
+        </div>
+        <button class="btn btn-primary" id="simRun" type="submit">Run simulation</button>
+        <div class="sim-error" id="simError"></div>
+      </form>
+
+      <div id="simPlayer" style="display:none">
+        <div class="sim-head">
+          <strong id="simTitle"></strong>
+          <button class="btn btn-ghost" id="simAgain">← New simulation</button>
+        </div>
+        <div class="sim-live">
+          <div><span class="goal-muted" id="simDate">Today</span><span class="goal-muted" id="simDay"></span></div>
+          <div><strong id="simValue" class="sim-value"></strong> <span id="simChange"></span></div>
+          <div><span id="simDayMove"></span><span class="goal-muted" id="simExpectedNow"></span></div>
+        </div>
+        <canvas id="simCanvas" class="sim-canvas"></canvas>
+        <div class="sim-legend"><span class="lg-up">▬ up day</span><span class="lg-down">▬ down day</span><span class="lg-exp">┅ expected</span><span class="lg-band">█ likely range (8 in 10 futures)</span></div>
+        <div class="sim-controls">
+          <button class="btn btn-outline" id="simPlay">❚❚ Pause</button>
+          <div class="sim-speeds">
+            <span class="goal-muted">Speed</span>
+            <button class="sim-speed active" data-speed="1" title="1 day every half second">1×</button>
+            <button class="sim-speed" data-speed="2">2×</button>
+            <button class="sim-speed" data-speed="3">3×</button>
+            <button class="sim-speed" data-speed="4">4×</button>
+            <button class="sim-speed" data-speed="5">5×</button>
+            <button class="sim-speed" data-speed="10">10×</button>
+          </div>
+          <button class="btn btn-outline" id="simSkip">Skip to end ⏭</button>
+          <button class="btn btn-primary" id="simTimelineBtn" style="display:none">View timeline</button>
+        </div>
+        <div id="simSummary" style="display:none"></div>
+        <div id="simTimeline"></div>
+        <p class="goal-disclaimer" id="simDisclaimer"></p>
+      </div>
+    </div>
+  </div>
+
   <!-- PLAN MODAL -->
   <div class="modal" id="planModal">
     <div class="modal-box">
@@ -259,5 +315,6 @@
 
   <script src="/js/goal.js"></script>
   <script src="/js/trade.js"></script>
+  <script src="/js/simulate-ui.js"></script>
 </body>
 </html>

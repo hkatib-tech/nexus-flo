@@ -5,6 +5,7 @@ const https    = require('https');
 const fs       = require('fs');
 const cookieSession = require('cookie-session');
 const store    = require('./store');
+const { runSimulation, DAYS_PER_YEAR } = require('./simulate');
 const bcrypt   = require('bcryptjs');
 const AnthropicSDK = require('@anthropic-ai/sdk');
 const Anthropic    = AnthropicSDK.default || AnthropicSDK;
@@ -466,6 +467,44 @@ app.post('/api/chat', requireAuth, async (req, res) => {
   });
   groqReq.on('error', () => { res.write('data: [DONE]\n\n'); res.end(); });
   groqReq.write(body); groqReq.end();
+});
+
+// ===== SIMULATOR =====
+app.post('/api/simulate', requireAuth, async (req, res) => {
+  const symbols = [...new Set((Array.isArray(req.body.symbols) ? req.body.symbols : [])
+    .map(x => String(x).toUpperCase().trim()).filter(x => /^[A-Z0-9.\-]{1,10}$/.test(x)))].slice(0, 5);
+  const amount = Math.max(1, Math.min(10_000_000, Number(req.body.amount) || 500));
+  const unit   = { days: 1, weeks: 5, months: 21, years: DAYS_PER_YEAR }[req.body.unit] || DAYS_PER_YEAR;
+  const days   = Math.max(5, Math.min(10 * DAYS_PER_YEAR, Math.round((Number(req.body.length) || 2) * unit)));
+  if (!symbols.length) return res.status(400).json({ error: 'Pick at least one stock to simulate.' });
+
+  let sim;
+  try { sim = await runSimulation(httpGet, { symbols, amount, days }); }
+  catch (e) { return res.status(400).json({ error: e.message || 'Could not run the simulation.' }); }
+
+  // Short explanation from the AI, if the plan has messages left
+  sim.ai = null;
+  const plan = userPlan(req.user), used = usageToday(req.user);
+  const aiId = plan.ais.includes(req.body.ai) ? req.body.ai : plan.ais[0];
+  if (anthropic && (plan.dailyMessages == null || used < plan.dailyMessages)) {
+    try {
+      const facts = `Simulated $${amount} split evenly across ${sim.stocks.map(s => `${s.symbol} (${s.name}; past growth ${s.histAnnual}%/yr, used ${s.usedAnnual}%/yr, yearly swings about ${s.volAnnual}%)`).join(', ')} for ${days} trading days.
+Expected (middle) result: $${sim.expected}. Likely range (10th-90th percentile): $${sim.low} to $${sim.high}. Chance of ending with a profit: ${sim.profitChance}%. Chance of losing more than 20%: ${sim.bigLossChance}%. Based on ${sim.historyDays} days of real price history since ${sim.historyFrom}.`;
+      const msg = await anthropic.beta.messages.create({
+        model: 'claude-opus-5-5', max_tokens: 1500,
+        output_config: { effort: 'low' },
+        betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+        system: `${AIS[aiId].style}\nYou explain a simulation result on Nexus Flo, a paper trading site. In 3 short sentences: what the result means, the biggest risk, and one practical tip. Use the exact numbers given. Remind them it is an estimate, not a guarantee. No markdown.`,
+        messages: [{ role: 'user', content: facts }],
+      });
+      if (msg.stop_reason !== 'refusal') {
+        sim.ai = { name: AIS[aiId].name, emoji: AIS[aiId].emoji, text: msg.content.filter(b => b.type === 'text').map(b => b.text).join('') };
+        req.user.usage = { date: today(), count: used + 1 };
+        await store.saveUser(req.user);
+      }
+    } catch (e) { console.error('Simulation AI note failed:', e?.status, e?.message); }
+  }
+  res.json(sim);
 });
 
 // ===== PAGES =====
