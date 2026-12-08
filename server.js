@@ -350,6 +350,20 @@ app.get('/api/quotes', async (req, res) => {
   res.json(await fetchQuotes(symbols));
 });
 
+// How many units of a currency one US dollar buys, for the currency picker
+const SHOW_CURRENCIES = ['USD','SAR','INR','AED','KWD','QAR','BHD','OMR','EGP','PKR','IDR','TRY','EUR','GBP','JPY','CNY','CAD','AUD'];
+const PEGGED = { USD: 1, SAR: 3.75, AED: 3.6725, QAR: 3.64, BHD: 0.376, OMR: 0.3845 };
+app.get('/api/fx', async (req, res) => {
+  const to = String(req.query.to || '').toUpperCase();
+  if (!SHOW_CURRENCIES.includes(to)) return res.status(400).json({ error: 'Unknown currency' });
+  try {
+    res.json({ currency: to, rate: 1 / await usdRate(to) });
+  } catch {
+    if (PEGGED[to]) return res.json({ currency: to, rate: PEGGED[to] });
+    res.status(503).json({ error: 'Exchange rate not available right now' });
+  }
+});
+
 app.get('/api/universe', (req, res) => res.json({ universe: UNIVERSE.length }));
 
 app.get('/api/search', async (req, res) => {

@@ -17,7 +17,7 @@ function renderGoal(el, g, opts = {}) {
     ? g.picks.map(p => `
         <div class="goal-pick">
           <div><strong>${escapeHtml(p.symbol)}</strong> <span class="goal-pick-name">${escapeHtml(p.name || '')}</span></div>
-          <div class="goal-pick-price">$${Number(p.price).toFixed(2)}</div>
+          <div class="goal-pick-price">${fmt(Number(p.price))}</div>
           <p>${escapeHtml(p.reason)}</p>
         </div>`).join('')
     : '<p class="goal-muted">Live prices are not available right now, so there are no picks. Try again in a minute.</p>';
@@ -32,7 +32,7 @@ function renderGoal(el, g, opts = {}) {
         </div>
       </div>
       <div class="goal-numbers">
-        <div><span class="goal-muted">Your goal</span><strong>$${g.amount.toLocaleString()} → $${g.goalValue.toLocaleString()}</strong></div>
+        <div><span class="goal-muted">Your goal</span><strong>${Cur.fmt0(g.amount)} → ${Cur.fmt0(g.goalValue)}</strong></div>
         <div><span class="goal-muted">Needed per year</span><strong>${g.annual}%</strong></div>
         <div><span class="goal-muted">Risk</span><strong class="risk ${riskClass}">${g.risk}</strong></div>
       </div>

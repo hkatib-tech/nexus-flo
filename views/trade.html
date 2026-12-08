@@ -71,7 +71,7 @@
             </label>
           </div>
           <div class="safelock-floor-wrap" id="safeLockFloorWrap">
-            <span class="safelock-label">Floor $</span>
+            <span class="safelock-label">Floor <span class="cur-sym">$</span></span>
             <input type="number" id="safeLockFloor" class="safelock-input" value="9000" min="1" step="100" />
             <span class="safelock-pct" id="safeLockPct"></span>
           </div>
@@ -134,15 +134,15 @@
               </div>
 
               <div class="form-group">
-                <label>Amount (USD)</label>
+                <label>Amount (<span class="cur-code">USD</span>)</label>
                 <div class="input-wrap">
-                  <span class="input-prefix">$</span>
+                  <span class="input-prefix cur-sym">$</span>
                   <input type="number" id="amountInput" placeholder="0.00" min="1" step="1" />
                 </div>
                 <div class="quick-amounts">
-                  <button class="quick-btn" data-amount="100">$100</button>
-                  <button class="quick-btn" data-amount="500">$500</button>
-                  <button class="quick-btn" data-amount="1000">$1,000</button>
+                  <button class="quick-btn" data-amount="100">100</button>
+                  <button class="quick-btn" data-amount="500">500</button>
+                  <button class="quick-btn" data-amount="1000">1000</button>
                   <button class="quick-btn" data-amount="all">All In</button>
                 </div>
               </div>
@@ -239,7 +239,7 @@
       <form class="goal-form" id="goalForm">
         <label>Profit <span class="goal-input"><input type="number" id="goalTarget" value="20" min="1" max="1000" />%</span></label>
         <label>in <span class="goal-input"><input type="number" id="goalYears" value="3" min="0.5" max="30" step="0.5" />years</span></label>
-        <label>with <span class="goal-input">$<input type="number" id="goalAmount" value="500" min="1" /></span></label>
+        <label>with <span class="goal-input"><span class="cur-sym">$</span><input type="number" id="goalAmount" value="500" min="1" /></span></label>
         <button class="btn btn-primary" type="submit">Find my AI</button>
       </form>
       <div class="goal-result" id="goalResult"></div>
@@ -264,7 +264,7 @@
           </div>
         </div>
         <div class="sim-row">
-          <label>Amount <span class="goal-input">$<input type="number" id="simAmount" value="500" min="1" /></span></label>
+          <label>Amount <span class="goal-input"><span class="cur-sym">$</span><input type="number" id="simAmount" value="500" min="1" /></span></label>
           <label>For <span class="goal-input"><input type="number" id="simLength" value="2" min="0.5" max="520" step="0.5" /></span>
             <select id="simUnit" class="sim-select"><option value="hours">hours</option><option value="days">days</option><option value="weeks">weeks</option><option value="months">months</option><option value="years" selected>years</option></select>
           </label>
@@ -321,6 +321,7 @@
   <!-- TOAST -->
   <div class="toast" id="toast"></div>
 
+  <script src="/js/currency.js"></script>
   <script src="/js/goal.js"></script>
   <script src="/js/trade.js"></script>
   <script src="/js/simulate-ui.js"></script>

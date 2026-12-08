@@ -76,7 +76,7 @@ function checkSafeLock() {
     state.shorts = {};
     saveState();
     renderPortfolio(); updateCashDisplay(); renderStocks();
-    showToast(`🔒 Safe Lock triggered — all positions closed at $${getTotalValue().toFixed(2)}`, 'error');
+    showToast(`🔒 Safe Lock triggered — all positions closed at ${fmt(getTotalValue())}`, 'error');
   }
 }
 
@@ -85,17 +85,17 @@ function initSafeLock() {
   const floorEl = document.getElementById('safeLockFloor');
   const wrapper = document.getElementById('safeLockFloorWrap');
   toggle.checked = safeLock.enabled;
-  floorEl.value  = safeLock.floor;
+  floorEl.value  = Math.round(Cur.fromUsd(safeLock.floor));
   wrapper.style.display = safeLock.enabled ? 'flex' : 'none';
   toggle.addEventListener('change', () => {
     safeLock.enabled = toggle.checked;
     wrapper.style.display = safeLock.enabled ? 'flex' : 'none';
     saveSafeLock();
-    showToast(safeLock.enabled ? `Safe Lock ON — floor $${safeLock.floor}` : 'Safe Lock OFF', safeLock.enabled ? 'success' : '');
+    showToast(safeLock.enabled ? `Safe Lock ON — floor ${fmt(safeLock.floor)}` : 'Safe Lock OFF', safeLock.enabled ? 'success' : '');
   });
   floorEl.addEventListener('change', () => {
     const v = parseFloat(floorEl.value);
-    if (!isNaN(v) && v > 0) { safeLock.floor = v; saveSafeLock(); showToast(`Floor set to $${v.toFixed(2)}`, 'success'); }
+    if (!isNaN(v) && v > 0) { safeLock.floor = Cur.toUsd(v); saveSafeLock(); showToast(`Floor set to ${fmt(Cur.toUsd(v))}`, 'success'); }
   });
 }
 
@@ -143,7 +143,7 @@ function renderStocks() {
         <div class="stock-signal ${s.signal}">${s.signal.toUpperCase()}</div>
         <div class="stock-chart">${buildSparkline(s.points, isUp)}</div>
         <div class="stock-price-col">
-          <span class="stock-price" id="price-${s.sym}">$${price.toFixed(2)}</span>
+          <span class="stock-price" id="price-${s.sym}">${fmt(price)}</span>
           <span class="stock-change ${isUp?'up':'down'}" id="change-${s.sym}">${isUp?'+':''}${change.toFixed(2)}%</span>
         </div>
       </div>`;
@@ -170,7 +170,7 @@ function selectStock(sym) {
 function updatePanelPrice() {
   if (!selected) return;
   const price = priceMap[selected.sym], change = changeMap[selected.sym], isUp = change >= 0;
-  document.getElementById('panelPrice').textContent = `$${price.toFixed(2)}`;
+  document.getElementById('panelPrice').textContent = `${fmt(price)}`;
   const chEl = document.getElementById('panelChange');
   chEl.textContent = `${isUp?'+':''}${change.toFixed(2)}%`;
   chEl.className   = `panel-change ${isUp?'up':'down'}`;
@@ -197,18 +197,19 @@ function setTab(tab) {
 // ===== AMOUNT =====
 document.getElementById('amountInput').addEventListener('input', updateOrderSummary);
 document.querySelectorAll('.quick-btn').forEach(btn => {
+  if (btn.dataset.amount !== 'all') btn.textContent = Cur.fmt0(+btn.dataset.amount);
   btn.addEventListener('click', () => {
     if (btn.dataset.amount === 'all') {
       if (activeTab === 'buy' || activeTab === 'short') {
-        document.getElementById('amountInput').value = Math.floor(state.cash);
+        document.getElementById('amountInput').value = Math.floor(Cur.fromUsd(state.cash));
       } else if (selected) {
         const pos = state.positions[selected.sym];
         const sho = state.shorts?.[selected.sym];
-        if (pos) document.getElementById('amountInput').value = Math.floor(pos.shares * priceMap[selected.sym]);
-        else if (sho) document.getElementById('amountInput').value = Math.floor(sho.shares * priceMap[selected.sym]);
+        if (pos) document.getElementById('amountInput').value = Math.floor(Cur.fromUsd(pos.shares * priceMap[selected.sym]));
+        else if (sho) document.getElementById('amountInput').value = Math.floor(Cur.fromUsd(sho.shares * priceMap[selected.sym]));
       }
     } else {
-      document.getElementById('amountInput').value = btn.dataset.amount;
+      document.getElementById('amountInput').value = Math.round(Cur.fromUsd(+btn.dataset.amount));
     }
     updateOrderSummary();
   });
@@ -216,19 +217,18 @@ document.querySelectorAll('.quick-btn').forEach(btn => {
 
 function updateOrderSummary() {
   if (!selected) return;
-  const amount = parseFloat(document.getElementById('amountInput').value) || 0;
+  const amount = Cur.toUsd(parseFloat(document.getElementById('amountInput').value) || 0);
   const price  = priceMap[selected.sym];
   const shares = amount > 0 ? (amount / price).toFixed(4) : '—';
 
   document.getElementById('sharesCalc').textContent = amount > 0 ? shares : '—';
-  document.getElementById('priceCalc').textContent  = `$${price.toFixed(2)}`;
-  document.getElementById('totalCalc').textContent  = amount > 0 ? `$${amount.toFixed(2)}` : '—';
+  document.getElementById('priceCalc').textContent  = `${fmt(price)}`;
+  document.getElementById('totalCalc').textContent  = amount > 0 ? `${fmt(amount)}` : '—';
 
   // Short: show potential profit if price drops 5%
   const pnlHint = document.getElementById('pnlHint');
   if (activeTab === 'short' && amount > 0) {
-    const est = (amount * 0.05).toFixed(2);
-    pnlHint.textContent = `Est. profit if -5%: +$${est}`;
+        pnlHint.textContent = `Est. profit if -5%: +${fmt(amount * 0.05)}`;
     pnlHint.style.display = 'block';
   } else {
     pnlHint.style.display = 'none';
@@ -238,7 +238,7 @@ function updateOrderSummary() {
 // ===== EXECUTE =====
 document.getElementById('executeBtn').addEventListener('click', () => {
   if (!selected) return;
-  const amount = parseFloat(document.getElementById('amountInput').value);
+  const amount = Cur.toUsd(parseFloat(document.getElementById('amountInput').value));
   if (!amount || amount <= 0) { showMsg('Enter a valid amount.', 'error'); return; }
   const price  = priceMap[selected.sym];
   const shares = amount / price;
@@ -246,14 +246,14 @@ document.getElementById('executeBtn').addEventListener('click', () => {
   if (activeTab === 'buy') {
     if (amount > state.cash) { showMsg('Not enough cash.', 'error'); return; }
     buyStock(selected.sym, amount);
-    showToast(`Bought ${shares.toFixed(4)} ${selected.sym} @ $${price.toFixed(2)}`, 'success');
+    showToast(`Bought ${shares.toFixed(4)} ${selected.sym} @ ${fmt(price)}`, 'success');
 
   } else if (activeTab === 'short') {
     if (amount > state.cash) { showMsg('Not enough cash as collateral.', 'error'); return; }
     if (state.shorts[selected.sym]) { showMsg('Already have a short on this stock.', 'error'); return; }
     state.cash -= amount;
     state.shorts[selected.sym] = { shares, entryPrice: price, collateral: amount };
-    showToast(`Shorted ${shares.toFixed(4)} ${selected.sym} @ $${price.toFixed(2)}`, 'success');
+    showToast(`Shorted ${shares.toFixed(4)} ${selected.sym} @ ${fmt(price)}`, 'success');
 
   } else if (activeTab === 'sell') {
     const pos = state.positions[selected.sym];
@@ -261,12 +261,12 @@ document.getElementById('executeBtn').addEventListener('click', () => {
 
     if (pos && pos.shares > 0) {
       const maxSell = pos.shares * price;
-      if (amount > maxSell + 0.01) { showMsg(`Max: $${maxSell.toFixed(2)}`, 'error'); return; }
+      if (amount > maxSell + 0.01) { showMsg(`Max: ${fmt(maxSell)}`, 'error'); return; }
       const sellShares = Math.min(shares, pos.shares);
       state.cash += sellShares * price;
       pos.shares -= sellShares; pos.invested = pos.shares * pos.avgPrice;
       if (pos.shares < 0.0001) delete state.positions[selected.sym];
-      showToast(`Sold ${sellShares.toFixed(4)} ${selected.sym} for $${(sellShares*price).toFixed(2)}`, 'success');
+      showToast(`Sold ${sellShares.toFixed(4)} ${selected.sym} for ${fmt((sellShares*price))}`, 'success');
 
     } else if (sho) {
       const pnl      = (sho.entryPrice - price) * sho.shares;
@@ -274,7 +274,7 @@ document.getElementById('executeBtn').addEventListener('click', () => {
       state.cash    += returned;
       delete state.shorts[selected.sym];
       const dir = pnl >= 0 ? '+' : '';
-      showToast(`Covered ${selected.sym} — P&L: ${dir}$${pnl.toFixed(2)}`, pnl >= 0 ? 'success' : 'error');
+      showToast(`Covered ${selected.sym} — P&L: ${dir}${fmt(pnl)}`, pnl >= 0 ? 'success' : 'error');
     } else {
       showMsg('No position to close.', 'error'); return;
     }
@@ -324,11 +324,11 @@ function renderPortfolio() {
         <div class="pos-logo" style="background:${stock?.color||'#6366f1'}">${sym.slice(0,2)}</div>
         <div class="pos-left">
           <div class="pos-sym-row"><span class="pos-sym">${sym}</span><span class="pos-type long-tag">LONG</span></div>
-          <span class="pos-shares">${pos.shares.toFixed(4)} sh · avg $${pos.avgPrice.toFixed(2)}</span>
+          <span class="pos-shares">${pos.shares.toFixed(4)} sh · avg ${fmt(pos.avgPrice)}</span>
         </div>
         <div class="pos-right">
-          <span class="pos-value">$${curVal.toFixed(2)}</span>
-          <span class="pos-pnl ${pnlUp?'up':'down'}">${pnlUp?'+':''}$${pnl.toFixed(2)} (${pnlUp?'+':''}${pnlPct}%)</span>
+          <span class="pos-value">${fmt(curVal)}</span>
+          <span class="pos-pnl ${pnlUp?'up':'down'}">${pnlUp?'+':''}${fmt(pnl)} (${pnlUp?'+':''}${pnlPct}%)</span>
         </div>
         <button class="pos-sell-btn" data-sym="${sym}" data-type="long">Sell</button>
       </div>`;
@@ -344,11 +344,11 @@ function renderPortfolio() {
         <div class="pos-logo" style="background:${stock?.color||'#ef4444'}">${sym.slice(0,2)}</div>
         <div class="pos-left">
           <div class="pos-sym-row"><span class="pos-sym">${sym}</span><span class="pos-type short-tag">SHORT</span></div>
-          <span class="pos-shares">${sho.shares.toFixed(4)} sh · entry $${sho.entryPrice.toFixed(2)}</span>
+          <span class="pos-shares">${sho.shares.toFixed(4)} sh · entry ${fmt(sho.entryPrice)}</span>
         </div>
         <div class="pos-right">
-          <span class="pos-value">$${priceMap[sym].toFixed(2)} now</span>
-          <span class="pos-pnl ${pnlUp?'up':'down'}">${pnlUp?'+':''}$${pnl.toFixed(2)} (${pnlUp?'+':''}${pnlPct}%)</span>
+          <span class="pos-value">${fmt(priceMap[sym])} now</span>
+          <span class="pos-pnl ${pnlUp?'up':'down'}">${pnlUp?'+':''}${fmt(pnl)} (${pnlUp?'+':''}${pnlPct}%)</span>
         </div>
         <button class="pos-sell-btn cover-btn" data-sym="${sym}" data-type="short">Cover</button>
       </div>`;
@@ -379,7 +379,7 @@ function coverShort(sym) {
   delete state.shorts[sym];
   saveState(); renderPortfolio(); updateCashDisplay(); renderStocks();
   const dir = pnl >= 0 ? '+' : '';
-  showToast(`Covered ${sym} — P&L: ${dir}$${pnl.toFixed(2)}`, pnl >= 0 ? 'success' : 'error');
+  showToast(`Covered ${sym} — P&L: ${dir}${fmt(pnl)}`, pnl >= 0 ? 'success' : 'error');
 }
 
 function updateSummaryStats() {
@@ -390,10 +390,10 @@ function updateSummaryStats() {
     curTotal += p.collateral + (p.entryPrice - priceMap[sym]) * p.shares;
   });
   const pnl = curTotal - invested, total = state.cash + curTotal;
-  document.getElementById('totalValue').textContent    = `$${total.toFixed(2)}`;
-  document.getElementById('investedValue').textContent = `$${invested.toFixed(2)}`;
+  document.getElementById('totalValue').textContent    = `${fmt(total)}`;
+  document.getElementById('investedValue').textContent = `${fmt(invested)}`;
   const pnlEl = document.getElementById('pnlValue');
-  pnlEl.textContent = `${pnl>=0?'+':''}$${pnl.toFixed(2)}`;
+  pnlEl.textContent = `${pnl>=0?'+':''}${fmt(pnl)}`;
   pnlEl.className   = `ps-value ${pnl>=0?'up':'down'}`;
   const pct = document.getElementById('safeLockPct');
   if (pct && total > 0) {
@@ -404,7 +404,7 @@ function updateSummaryStats() {
 }
 
 function updateCashDisplay() {
-  document.getElementById('cashDisplay').textContent = `$${state.cash.toFixed(2)}`;
+  document.getElementById('cashDisplay').textContent = `${fmt(state.cash)}`;
 }
 
 // ===== REAL PRICES =====
@@ -461,7 +461,7 @@ function tickPrices() {
     const pe = document.getElementById(`price-${s.sym}`);
     const ce = document.getElementById(`change-${s.sym}`);
     if (pe) {
-      pe.textContent = `$${next.toFixed(2)}`;
+      pe.textContent = `${fmt(next)}`;
       const up = next >= old;
       pe.classList.remove('flash-up','flash-down'); void pe.offsetWidth;
       pe.classList.add(up?'flash-up':'flash-down');
@@ -592,7 +592,7 @@ function openPlanModal() {
     const p = config.plans[id];
     const aiNames = p.ais.map(a => config.ais.find(x => x.id === a).name).join(', ');
     return `<div class="plan-option ${me.plan.id === id ? 'current' : ''}">
-      <div class="plan-option-head"><strong>${p.name}</strong><span>$${p.price}/mo</span></div>
+      <div class="plan-option-head"><strong>${p.name}</strong><span>${p.price ? Cur.fmt0(p.price) : 'Free'}/mo</span></div>
       <div class="goal-muted">${p.ais.length} AI${p.ais.length > 1 ? 's' : ''}: ${aiNames}</div>
       <div class="goal-muted">${p.dailyMessages == null ? 'Unlimited' : p.dailyMessages} AI messages a day${p.autopilot ? ' · AI invests for you' : ''}</div>
       ${me.plan.id === id ? '<span class="plan-current">Current plan</span>' : `<button class="btn btn-outline btn-full" data-plan="${id}">Switch to ${p.name}</button>`}
@@ -620,14 +620,14 @@ document.getElementById('goalForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const out = document.getElementById('goalResult');
   out.innerHTML = '<p class="goal-muted">Thinking…</p>';
-  const amount = +document.getElementById('goalAmount').value;
+  const amount = Cur.toUsd(+document.getElementById('goalAmount').value);
   lastGoal = await runGoal(+document.getElementById('goalTarget').value, +document.getElementById('goalYears').value, amount);
   const g = lastGoal, canAuto = me.plan.autopilot, hasAi = me.plan.ais.includes(g.ai.id);
   let actions;
   if (!g.picks.length) actions = '';
   else if (!canAuto) actions = `<p class="goal-muted">Want ${escapeHtml(g.ai.name)} to place these trades for you? That comes with the Normal plan and up.</p><button class="btn btn-outline" id="goalUpgrade">See plans</button>`;
-  else if (amount > state.cash) actions = `<p class="goal-muted">You only have $${state.cash.toFixed(2)} in cash. Lower the amount to let the AI invest.</p>`;
-  else actions = `<button class="btn btn-primary" id="goalInvest">Let ${escapeHtml(g.ai.name)} invest $${amount.toLocaleString()} for me</button>
+  else if (amount > state.cash) actions = `<p class="goal-muted">You only have ${fmt(state.cash)} in cash. Lower the amount to let the AI invest.</p>`;
+  else actions = `<button class="btn btn-primary" id="goalInvest">Let ${escapeHtml(g.ai.name)} invest ${fmt(amount)} for me</button>
                   <p class="goal-muted" style="margin-top:6px">Splits it evenly across the ${g.picks.length} picks, with paper money.</p>`;
   renderGoal(out, g, { actions });
   if (hasAi) { currentAi = g.ai.id; renderAiPicker(); renderAiHeader(); }
@@ -645,7 +645,7 @@ function autoInvest(g) {
   });
   saveState(); renderPortfolio(); updateCashDisplay(); renderStocks(); fetchRealPrices();
   closeModal('goalModal');
-  showToast(`${g.ai.name} invested $${g.amount.toLocaleString()} in ${g.picks.map(p => p.symbol).join(', ')}`, 'success');
+  showToast(`${g.ai.name} invested ${fmt(g.amount)} in ${g.picks.map(p => p.symbol).join(', ')}`, 'success');
 }
 
 // ===== SEARCH EVERY STOCK =====
@@ -670,7 +670,7 @@ tradeSearch.addEventListener('input', () => {
       const q = r.quote, up = q && q.change >= 0;
       return `<div class="search-row ${q ? '' : 'disabled'}" data-sym="${escapeHtml(r.symbol)}" data-name="${escapeHtml(r.name || '')}">
         <div><strong>${escapeHtml(r.symbol)}</strong> <span class="goal-muted">${escapeHtml(r.name || '')}${r.country && r.country !== 'United States' ? ' · ' + escapeHtml(r.country) : ''}</span></div>
-        <div>${q ? `$${q.price.toFixed(2)} <span class="stock-change ${up ? 'up' : 'down'}">${up ? '+' : ''}${q.change.toFixed(2)}%</span>` : '<span class="goal-muted">no price</span>'}</div>
+        <div>${q ? `${fmt(q.price)} <span class="stock-change ${up ? 'up' : 'down'}">${up ? '+' : ''}${q.change.toFixed(2)}%</span>` : '<span class="goal-muted">no price</span>'}</div>
       </div>`;
     }).join('') || '<div class="search-head">No matches</div>');
     searchResults.querySelectorAll('.search-row:not(.disabled)').forEach(row => row.addEventListener('click', () => {

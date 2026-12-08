@@ -730,3 +730,8 @@ ul { list-style: none; }
 section[id], #markets { scroll-margin-top: 80px; }
 
 .live-count { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* currency picker */
+.currency-pick { background: rgba(255,255,255,0.04); color: var(--text); border: 1px solid var(--border-light); border-radius: 8px; padding: 6px 8px; font: 600 13px Inter, sans-serif; cursor: pointer; max-width: 150px; }
+.currency-pick option { background: #111827; color: #fff; }
+@media (max-width: 760px) { .currency-pick { max-width: 90px; } }

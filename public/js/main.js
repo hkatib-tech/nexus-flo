@@ -56,7 +56,7 @@ function renderMarket(data) {
         <div class="ticker-signal ${tag[0]}">${tag[1]}</div>
         <div class="sparkline">${sparkline(q.spark, up)}</div>
         <div class="ticker-price">
-          <span class="price">$${q.price.toFixed(2)}</span>
+          <span class="price">${fmt(q.price)}</span>
           <span class="change ${up ? 'up' : 'down'}">${up ? '+' : ''}${q.change.toFixed(2)}%</span>
         </div>
       </a>`;
@@ -107,6 +107,6 @@ document.getElementById('goalForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const out = document.getElementById('goalResult');
   out.innerHTML = '<p class="goal-muted">Thinking…</p>';
-  const g = await runGoal(+document.getElementById('goalTarget').value, +document.getElementById('goalYears').value, +document.getElementById('goalAmount').value);
+  const g = await runGoal(+document.getElementById('goalTarget').value, +document.getElementById('goalYears').value, Cur.toUsd(+document.getElementById('goalAmount').value));
   renderGoal(out, g, { actions: '<a class="btn btn-primary goal-cta" href="/login?plan=starter">Start with $10,000 paper money</a>' });
 });

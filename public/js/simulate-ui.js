@@ -4,7 +4,7 @@
   const MS_PER_DAY_1X = 500;           // 1x speed = 1 day every half second
   let sim = null, shown = 0, playing = false, speed = 1, lastT = 0, acc = 0, mode = 'play', hoverX = null;
 
-  const money = v => '$' + Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const money = v => Cur.fmt(v);
   const pct = (v, base) => { const p = (v / base - 1) * 100; return `${p >= 0 ? '+' : ''}${p.toFixed(1)}%`; };
   const fmtDate = d => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
   const intraday = () => sim.interval === '5m';
@@ -55,7 +55,7 @@
       $('simResults').innerHTML = data.results.map(r => {
         const qt = r.quote, up = qt && qt.change >= 0;
         return `<div class="search-row" data-sym="${escapeHtml(r.symbol)}"><div><strong>${escapeHtml(r.symbol)}</strong> <span class="goal-muted">${escapeHtml(r.name || '')}${r.country && r.country !== 'United States' ? ' · ' + escapeHtml(r.country) : ''}</span></div>
-          <div>${qt ? `$${qt.price.toFixed(2)} <span class="stock-change ${up ? 'up' : 'down'}">${up ? '+' : ''}${qt.change.toFixed(2)}%</span>` : ''}</div></div>`;
+          <div>${qt ? `${fmt(qt.price)} <span class="stock-change ${up ? 'up' : 'down'}">${up ? '+' : ''}${qt.change.toFixed(2)}%</span>` : ''}</div></div>`;
       }).join('') || '<div class="search-head">No matches</div>';
       $('simResults').querySelectorAll('.search-row').forEach(row => row.addEventListener('click', () => addPick(row.dataset.sym)));
     }, 200);
@@ -88,7 +88,7 @@
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           symbols: picks,
-          amount: +$('simAmount').value, length: +$('simLength').value, unit: $('simUnit').value, ai: $('simAi').value,
+          amount: Cur.toUsd(+$('simAmount').value), length: +$('simLength').value, unit: $('simUnit').value, ai: $('simAi').value,
         })
       });
       const data = await res.json();
@@ -203,7 +203,7 @@
     for (let k = 0; k <= 4; k++) {
       const v = lo + (hi - lo) * k / 4, yy = y(v);
       ctx.beginPath(); ctx.moveTo(L, yy); ctx.lineTo(W - R, yy); ctx.stroke();
-      ctx.textAlign = 'right'; ctx.fillText('$' + Math.round(v).toLocaleString(), L - 6, yy + 4);
+      ctx.textAlign = 'right'; ctx.fillText(Cur.fmt0(v), L - 6, yy + 4);
     }
     const months = !intraday() && n > 70;
     const every = n > 1300 ? 12 : n > 500 ? 3 : n > 200 ? 2 : 1;
