@@ -7,21 +7,70 @@
   const money = v => '$' + Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const pct = (v, base) => { const p = (v / base - 1) * 100; return `${p >= 0 ? '+' : ''}${p.toFixed(1)}%`; };
   const fmtDate = d => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  const intraday = () => sim.interval === '5m';
+  const stepLabel = i => i === 0 ? (intraday() ? 'Market open, 9:30 am' : 'Today') : intraday() ? sim.labels[i - 1] : fmtDate(sim.dates[i - 1]);
 
   // ---------- open / form ----------
   $('simulateBtn').addEventListener('click', () => {
     const owned = [...Object.keys(state.positions), ...Object.keys(state.shorts || {})];
-    if (!$('simSymbols').value) $('simSymbols').value = (owned.length ? owned : [selected?.sym || 'SPY']).slice(0, 5).join(', ');
+    if (!picks.length) picks = (owned.length ? owned : [selected?.sym || 'SPY']).slice(0, 5);
     const aiSel = $('simAi');
-    aiSel.innerHTML = me.plan.ais.map(id => { const a = config.ais.find(x => x.id === id); return `<option value="${id}">${a.emoji} ${a.name} · ${a.title}</option>`; }).join('');
-    aiSel.value = me.plan.ais.includes(currentAi) ? currentAi : me.plan.ais[0];
+    aiSel.innerHTML = config.ais.map(a => `<option value="${a.id}">${a.emoji} ${a.name} · ${a.title}</option>`).join('');
+    aiSel.value = currentAi;
+    renderChips();
     showForm();
     openModal('simModal');
+  });
+  // Each AI suggests the time span it trades on; Pulse (day trading) uses hours
+  const SPAN = { long: [2, 'years'], dividend: [5, 'years'], swing: [3, 'months'], day: [2, 'hours'], coach: [1, 'years'] };
+  $('simAi').addEventListener('change', () => {
+    const [len, unit] = SPAN[$('simAi').value] || [2, 'years'];
+    $('simLength').value = len; $('simUnit').value = unit;
+  });
+
+  // ---------- stock picker: type to search, up to 5 ----------
+  let picks = [];
+  function renderChips() {
+    $('simChips').innerHTML = picks.map(p => `<span class="sim-chip">${escapeHtml(p)}<button type="button" data-rm="${escapeHtml(p)}" title="Remove">✕</button></span>`).join('')
+      || '<span class="goal-muted">No stocks yet. Search below.</span>';
+    $('simChips').querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', () => { picks = picks.filter(x => x !== b.dataset.rm); renderChips(); }));
+    $('simSearch').disabled = picks.length >= 5;
+    $('simSearch').placeholder = picks.length >= 5 ? 'Maximum 5 stocks' : 'Search by name or ticker, e.g. "apple" or "nvda"';
+  }
+  function addPick(sym) {
+    sym = sym.toUpperCase();
+    if (!picks.includes(sym) && picks.length < 5) picks.push(sym);
+    $('simSearch').value = ''; $('simResults').style.display = 'none'; renderChips(); $('simSearch').focus();
+  }
+  let ssTimer, ssSeq = 0;
+  $('simSearch').addEventListener('input', () => {
+    clearTimeout(ssTimer);
+    const q = $('simSearch').value.trim();
+    if (!q) { $('simResults').style.display = 'none'; return; }
+    ssTimer = setTimeout(async () => {
+      const seq = ++ssSeq;
+      const data = await (await fetch(`/api/search?q=${encodeURIComponent(q)}&limit=8`)).json();
+      if (seq !== ssSeq) return;
+      $('simResults').style.display = 'block';
+      $('simResults').innerHTML = data.results.map(r => {
+        const qt = r.quote, up = qt && qt.change >= 0;
+        return `<div class="search-row" data-sym="${escapeHtml(r.symbol)}"><div><strong>${escapeHtml(r.symbol)}</strong> <span class="goal-muted">${escapeHtml(r.name || '')}</span></div>
+          <div>${qt ? `$${qt.price.toFixed(2)} <span class="stock-change ${up ? 'up' : 'down'}">${up ? '+' : ''}${qt.change.toFixed(2)}%</span>` : ''}</div></div>`;
+      }).join('') || '<div class="search-head">No matches</div>';
+      $('simResults').querySelectorAll('.search-row').forEach(row => row.addEventListener('click', () => addPick(row.dataset.sym)));
+    }, 200);
+  });
+  $('simSearch').addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const first = $('simResults').querySelector('.search-row');
+    if (first) addPick(first.dataset.sym);
+    else if (/^[a-z0-9.\-]{1,10}$/i.test($('simSearch').value.trim())) addPick($('simSearch').value.trim());
   });
   $('simUseMine').addEventListener('click', () => {
     const owned = [...Object.keys(state.positions), ...Object.keys(state.shorts || {})];
     if (!owned.length) { showToast('You have no positions yet', 'error'); return; }
-    $('simSymbols').value = owned.slice(0, 5).join(', ');
+    picks = owned.slice(0, 5); renderChips();
   });
   $('simAgain').addEventListener('click', showForm);
 
@@ -31,13 +80,14 @@
 
   $('simForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (!picks.length) { $('simError').textContent = 'Add at least one stock.'; return; }
     const btn = $('simRun'); btn.disabled = true; btn.textContent = 'Simulating 1,000 futures…';
     $('simError').textContent = '';
     try {
       const res = await fetch('/api/simulate', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          symbols: $('simSymbols').value.split(/[\s,]+/).filter(Boolean),
+          symbols: picks,
           amount: +$('simAmount').value, length: +$('simLength').value, unit: $('simUnit').value, ai: $('simAi').value,
         })
       });
@@ -56,6 +106,7 @@
     $('simTitle').textContent = `${money(sim.amount)} in ${sim.symbols.join(', ')}`;
     $('simSummary').style.display = 'none'; $('simTimelineBtn').style.display = 'none'; $('simTimeline').innerHTML = '';
     $('simDisclaimer').textContent = '⚠️ ' + sim.disclaimer;
+    $('simSpeedNote').textContent = intraday() ? '1× = 5 minutes every ½ second' : '1× = 1 day every ½ second';
     mode = 'play'; shown = 1; acc = 0; setSpeed(1); play();
   }
   function play() {
@@ -98,8 +149,11 @@
       </div>
       ${s.ai ? `<div class="sim-ai"><strong>${s.ai.emoji} ${escapeHtml(s.ai.name)} says:</strong> ${escapeHtml(s.ai.text)}</div>` : ''}
       <details class="sim-how"><summary>How this was worked out</summary>
-        <p>Nexus Flo used ${s.historyDays.toLocaleString()} days of real prices (since ${fmtDate(s.historyFrom)}) and played out 1,000 possible futures. Each simulated day copies a real day from the past, so the ups and downs are the size these stocks have really had. Growth is pulled halfway towards the stock market's long-run average of about 8% a year, so a stock that soared recently isn't assumed to keep soaring.</p>
-        <ul>${s.stocks.map(x => `<li><strong>${escapeHtml(x.symbol)}</strong>: grew ${x.histAnnual}% a year in the past, simulated at ${x.usedAnnual}% a year, typical yearly swing ±${x.volAnnual}%</li>`).join('')}</ul>
+        ${intraday()
+          ? `<p>For day trading, Nexus Flo used ${s.historyDays.toLocaleString()} real 5-minute prices from the last 60 days (since ${fmtDate(s.historyFrom)}) and played out 1,000 possible trading sessions. Each simulated 5 minutes copies a real 5 minutes from the past, so the jumps are the size these stocks really make during the day. Times are New York market hours (9:30 am to 4:00 pm).</p>
+             <ul>${s.stocks.map(x => `<li><strong>${escapeHtml(x.symbol)}</strong>: typical yearly swing ±${x.volAnnual}% (measured from 5-minute moves)</li>`).join('')}</ul>`
+          : `<p>Nexus Flo used ${s.historyDays.toLocaleString()} days of real prices (since ${fmtDate(s.historyFrom)}) and played out 1,000 possible futures. Each simulated day copies a real day from the past, so the ups and downs are the size these stocks have really had. Growth is pulled halfway towards the stock market's long-run average of about 8% a year, so a stock that soared recently isn't assumed to keep soaring.</p>
+             <ul>${s.stocks.map(x => `<li><strong>${escapeHtml(x.symbol)}</strong>: grew ${x.histAnnual}% a year in the past, simulated at ${x.usedAnnual}% a year, typical yearly swing ±${x.volAnnual}%</li>`).join('')}</ul>`}
         <p>The animated line is one of the 1,000 futures: the one that ends closest to the expected value. The shaded band is where 8 in 10 futures were on each day.</p>
       </details>`;
   }
@@ -107,19 +161,22 @@
   // Month by month (or week by week for short runs) table
   function renderTimeline() {
     const rows = [];
-    const byWeek = sim.days <= 60;
-    let lastKey = null;
-    sim.dates.forEach((d, i) => {
-      const dt = new Date(d + 'T12:00:00');
-      const key = byWeek ? Math.floor(i / 5) : d.slice(0, 7);
-      const next = sim.dates[i + 1];
-      const nextKey = next ? (byWeek ? Math.floor((i + 1) / 5) : next.slice(0, 7)) : null;
-      if (key !== nextKey) rows.push({ label: byWeek ? `Week ${key + 1} (${dt.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })})` : dt.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }), path: sim.path[i], exp: sim.p50[i], lo: sim.p10[i], hi: sim.p90[i] });
-      lastKey = key;
-    });
+    const byWeek = !intraday() && sim.days <= 60;
+    const head = intraday() ? 'Time' : byWeek ? 'Week' : 'Month';
+    for (let i = 0; i < sim.days; i++) {
+      let end;
+      if (intraday()) end = (i + 1) % 6 === 0 || i === sim.days - 1;        // every 30 minutes
+      else if (byWeek) end = (i + 1) % 5 === 0 || i === sim.days - 1;
+      else end = i === sim.days - 1 || sim.dates[i].slice(0, 7) !== sim.dates[i + 1].slice(0, 7);
+      if (!end) continue;
+      const label = intraday() ? sim.labels[i]
+        : byWeek ? `Week ${Math.floor(i / 5) + 1} (${new Date(sim.dates[i] + 'T12:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' })})`
+        : new Date(sim.dates[i] + 'T12:00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+      rows.push({ label, path: sim.path[i], exp: sim.p50[i], lo: sim.p10[i], hi: sim.p90[i] });
+    }
     let prev = sim.amount;
     $('simTimeline').innerHTML = `<h4 class="goal-h4">Timeline</h4><div class="sim-table-wrap"><table class="sim-table">
-      <tr><th>${byWeek ? 'Week' : 'Month'}</th><th>This future</th><th>Change</th><th>Expected</th><th>Likely range</th></tr>
+      <tr><th>${head}</th><th>This future</th><th>Change</th><th>Expected</th><th>Likely range</th></tr>
       ${rows.map(r => { const up = r.path >= prev; const html = `<tr><td>${r.label}</td><td>${money(r.path)}</td><td class="${up ? 'up' : 'down'}">${up ? '▲' : '▼'} ${pct(r.path, prev)}</td><td>${money(r.exp)}</td><td class="goal-muted">${money(r.lo)} – ${money(r.hi)}</td></tr>`; prev = r.path; return html; }).join('')}
     </table></div>`;
   }
@@ -148,12 +205,12 @@
       ctx.beginPath(); ctx.moveTo(L, yy); ctx.lineTo(W - R, yy); ctx.stroke();
       ctx.textAlign = 'right'; ctx.fillText('$' + Math.round(v).toLocaleString(), L - 6, yy + 4);
     }
-    const months = n > 70;
+    const months = !intraday() && n > 70;
     const every = n > 1300 ? 12 : n > 500 ? 3 : n > 200 ? 2 : 1;
     ctx.textAlign = 'center';
     let lastLabel = '', mCount = 0, lastX = -999;
     for (let i = 1; i < n; i++) {
-      const d = sim.dates[i - 1], key = months ? d.slice(0, 7) : d;
+      const d = intraday() ? sim.labels[i - 1] : sim.dates[i - 1], key = months ? d.slice(0, 7) : d;
       if (months ? key !== lastLabel : (i % Math.ceil(n / 8) === 0)) {
         if (months && lastLabel && (mCount++ % every !== 0)) { lastLabel = key; continue; }
         lastLabel = key;
@@ -162,6 +219,7 @@
         lastX = xx;
         ctx.beginPath(); ctx.moveTo(xx, T); ctx.lineTo(xx, T + h); ctx.stroke();
         const dt = new Date(d + 'T12:00:00');
+        if (intraday()) { ctx.fillText(d.replace(/^Day (\d+), /, 'D$1 '), xx, H - 10); continue; }
         ctx.fillText(months ? dt.toLocaleDateString(undefined, { month: 'short', year: '2-digit' }) : dt.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }), xx, H - 10);
       }
     }
@@ -198,12 +256,12 @@
       ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x(info), y(val(info)), 3.5, 0, Math.PI * 2); ctx.fill();
     }
     const v = val(info), prev = val(Math.max(info - 1, 0));
-    $('simDate').textContent = info === 0 ? 'Today' : fmtDate(sim.dates[info - 1]);
-    $('simDay').textContent = `Day ${info} of ${n - 1}`;
+    $('simDate').textContent = stepLabel(info);
+    $('simDay').textContent = intraday() ? `${info * 5} of ${(n - 1) * 5} minutes` : `Day ${info} of ${n - 1}`;
     $('simValue').textContent = money(v);
     $('simChange').textContent = pct(v, sim.amount);
     $('simChange').className = v >= sim.amount ? 'up' : 'down';
-    $('simDayMove').textContent = info ? `${v >= prev ? '▲' : '▼'} ${money(Math.abs(v - prev))} that day` : 'Starting value';
+    $('simDayMove').textContent = info ? `${v >= prev ? '▲' : '▼'} ${money(Math.abs(v - prev))} ${intraday() ? 'in those 5 minutes' : 'that day'}` : 'Starting value';
     $('simDayMove').className = info ? (v >= prev ? 'up' : 'down') : 'goal-muted';
     $('simExpectedNow').textContent = info ? `Expected by then: ${money(band(sim.p50, info))}` : '';
   }

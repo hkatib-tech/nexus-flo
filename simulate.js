@@ -9,26 +9,49 @@
 const PATHS = 1000;
 const MARKET_DRIFT = 0.08;          // ~8% a year, long-run stock market average
 const DAYS_PER_YEAR = 252;          // trading days
+const BARS_PER_DAY_5M = 78;         // 6.5 trading hours of 5-minute bars
+
+// Two modes: '1d' uses up to 10 years of daily prices (for days to years),
+// '5m' uses the last 60 days of 5-minute prices (for hours, i.e. day trading).
+const MODES = {
+  '1d': { range: '10y', stepsPerYear: DAYS_PER_YEAR, block: 5, minHistory: 120 },
+  '5m': { range: '60d', stepsPerYear: DAYS_PER_YEAR * BARS_PER_DAY_5M, block: 6, minHistory: 300 },
+};
 
 const historyCache = new Map();     // symbol -> { t, data }
 
-async function fetchHistory(httpGet, symbol) {
-  const hit = historyCache.get(symbol);
-  if (hit && Date.now() - hit.t < 60 * 60 * 1000) return hit.data;
-  const raw = await httpGet(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=10y`);
+async function fetchHistory(httpGet, symbol, interval) {
+  const cacheKey = symbol + ':' + interval;
+  const hit = historyCache.get(cacheKey);
+  if (hit && Date.now() - hit.t < (interval === '5m' ? 10 : 60) * 60 * 1000) return hit.data;
+  const raw = await httpGet(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${interval}&range=${MODES[interval].range}`);
   const r = JSON.parse(raw).chart.result[0];
   const ts = r.timestamp || [];
-  const closes = r.indicators.adjclose?.[0]?.adjclose || r.indicators.quote[0].close;
-  const byDate = new Map();
-  ts.forEach((t, i) => { if (closes[i] != null && closes[i] > 0) byDate.set(new Date(t * 1000).toISOString().slice(0, 10), closes[i]); });
+  const closes = (interval === '1d' && r.indicators.adjclose?.[0]?.adjclose) || r.indicators.quote[0].close;
+  const byDate = new Map();   // key: date (daily) or timestamp (5-minute)
+  ts.forEach((t, i) => {
+    if (closes[i] == null || !(closes[i] > 0)) return;
+    byDate.set(interval === '1d' ? new Date(t * 1000).toISOString().slice(0, 10) : String(t), closes[i]);
+  });
   const data = { symbol, name: r.meta.longName || r.meta.shortName || symbol, price: r.meta.regularMarketPrice, byDate };
-  historyCache.set(symbol, { t: Date.now(), data });
+  historyCache.set(cacheKey, { t: Date.now(), data });
   return data;
 }
 
 function percentile(sorted, p) {
   const i = (sorted.length - 1) * p, lo = Math.floor(i), hi = Math.ceil(i);
   return sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo);
+}
+
+// Labels for N 5-minute steps of US market hours (9:30am-4:00pm New York time)
+function marketTimes(n) {
+  const out = [];
+  for (let i = 1; i <= n; i++) {
+    const day = Math.floor((i - 1) / BARS_PER_DAY_5M), inDay = ((i - 1) % BARS_PER_DAY_5M) + 1;
+    const mins = 9 * 60 + 30 + inDay * 5, h = Math.floor(mins / 60), m = mins % 60;
+    out.push(`${day ? `Day ${day + 1}, ` : ''}${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h >= 12 ? 'pm' : 'am'}`);
+  }
+  return out;
 }
 
 // Next N trading days (Mon-Fri) from today
@@ -43,10 +66,11 @@ function tradingDates(n) {
   return out;
 }
 
-async function runSimulation(httpGet, { symbols, amount, days }) {
+async function runSimulation(httpGet, { symbols, amount, days, interval = '1d' }) {
+  const mode = MODES[interval];
   const hist = [];
   for (const s of symbols) {
-    try { hist.push(await fetchHistory(httpGet, s)); } catch { /* skip stocks with no data */ }
+    try { hist.push(await fetchHistory(httpGet, s, interval)); } catch { /* skip stocks with no data */ }
   }
   if (!hist.length) throw new Error('No price history available for those stocks right now.');
 
@@ -54,7 +78,9 @@ async function runSimulation(httpGet, { symbols, amount, days }) {
   let common = [...hist[0].byDate.keys()];
   for (const h of hist.slice(1)) common = common.filter(d => h.byDate.has(d));
   common.sort();
-  if (common.length < 120) throw new Error('Not enough shared price history for those stocks (they need at least 6 months together).');
+  if (common.length < mode.minHistory) throw new Error(interval === '5m'
+    ? 'Not enough recent minute-by-minute prices for those stocks. Try a different stock or a longer time span.'
+    : 'Not enough shared price history for those stocks (they need at least 6 months together).');
 
   // Daily log returns for each stock, on each shared day
   const nDays = common.length - 1, nS = hist.length;
@@ -68,12 +94,13 @@ async function runSimulation(httpGet, { symbols, amount, days }) {
   const stats = rets.map((arr, k) => {
     const mean = arr.reduce((a, b) => a + b, 0) / nDays;
     const sd = Math.sqrt(arr.reduce((a, b) => a + (b - mean) ** 2, 0) / nDays);
-    const histAnnual = Math.exp(mean * DAYS_PER_YEAR) - 1;
+    // 5-minute bars skip the overnight jumps, so growth is measured on daily data only
+    const histAnnual = interval === '1d' ? Math.exp(mean * DAYS_PER_YEAR) - 1 : MARKET_DRIFT;
     const blended = Math.min(0.25, Math.max(-0.10, 0.5 * histAnnual + 0.5 * MARKET_DRIFT));
-    const target = Math.log(1 + blended) / DAYS_PER_YEAR;
+    const target = Math.log(1 + blended) / mode.stepsPerYear;
     return { symbol: hist[k].symbol, name: hist[k].name, mean, sd, adjust: target - mean,
-             histAnnual: +(histAnnual * 100).toFixed(1), usedAnnual: +(blended * 100).toFixed(1),
-             volAnnual: +(sd * Math.sqrt(DAYS_PER_YEAR) * 100).toFixed(1) };
+             histAnnual: interval === '1d' ? +(histAnnual * 100).toFixed(1) : null, usedAnnual: +(blended * 100).toFixed(1),
+             volAnnual: +(sd * Math.sqrt(mode.stepsPerYear) * 100).toFixed(1) };
   });
 
   // Run the futures. Each path: amount split evenly, every simulated day = a random real day.
@@ -83,7 +110,7 @@ async function runSimulation(httpGet, { symbols, amount, days }) {
     const holdings = new Float64Array(nS).fill(amount / nS);
     let block = 0, idx = 0;
     for (let d = 0; d < days; d++) {
-      if (block === 0) { idx = Math.floor(Math.random() * (nDays - 5)); block = 5; }
+      if (block === 0) { idx = Math.floor(Math.random() * (nDays - mode.block)); block = mode.block; }
       let total = 0;
       for (let k = 0; k < nS; k++) {
         holdings[k] *= Math.exp(rets[k][idx] + stats[k].adjust);
@@ -117,12 +144,14 @@ async function runSimulation(httpGet, { symbols, amount, days }) {
 
   return {
     amount, days, symbols: stats.map(s => s.symbol), stocks: stats.map(({ mean, sd, adjust, ...pub }) => pub),
-    historyFrom: common[0], historyDays: common.length,
-    dates: tradingDates(days), path, p10, p50, p90,
+    interval, historyFrom: interval === '1d' ? common[0] : new Date(+common[0] * 1000).toISOString().slice(0, 10), historyDays: common.length,
+    dates: interval === '1d' ? tradingDates(days) : null,
+    labels: interval === '1d' ? null : marketTimes(days),
+    path, p10, p50, p90,
     expected: median, low: p10[days - 1], high: p90[days - 1],
     profitChance: Math.round(profitChance * 100), bigLossChance: Math.round(lossOver20 * 100),
     disclaimer: 'This is an estimate, not a prediction. It is based on how these stocks moved in the past, and the future can be very different. Nobody can know the real result in advance.',
   };
 }
 
-module.exports = { runSimulation, DAYS_PER_YEAR };
+module.exports = { runSimulation, DAYS_PER_YEAR, BARS_PER_DAY_5M };

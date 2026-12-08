@@ -253,15 +253,22 @@
       <h2>📈 Simulate</h2>
       <form id="simForm" class="sim-form">
         <p class="goal-muted">See how an investment could play out, based on how the stocks really moved in the past. Nothing is bought: this is a practice run.</p>
-        <label>Stocks (up to 5)
-          <span class="sim-row"><input type="text" id="simSymbols" placeholder="e.g. NVDA, AAPL" /><button type="button" class="btn btn-ghost" id="simUseMine">Use my positions</button></span>
-        </label>
+        <div class="sim-stocks">
+          <div class="sim-row"><span class="goal-muted">Stocks (up to 5)</span><div id="simChips" class="sim-chips"></div></div>
+          <div class="sim-row">
+            <div class="sim-search-wrap">
+              <input type="text" id="simSearch" autocomplete="off" placeholder="Search by name or ticker" />
+              <div class="search-results sim-results" id="simResults" style="display:none"></div>
+            </div>
+            <button type="button" class="btn btn-ghost" id="simUseMine">Use my positions</button>
+          </div>
+        </div>
         <div class="sim-row">
           <label>Amount <span class="goal-input">$<input type="number" id="simAmount" value="500" min="1" /></span></label>
-          <label>For <span class="goal-input"><input type="number" id="simLength" value="2" min="1" max="520" /></span>
-            <select id="simUnit" class="sim-select"><option value="days">days</option><option value="weeks">weeks</option><option value="months">months</option><option value="years" selected>years</option></select>
+          <label>For <span class="goal-input"><input type="number" id="simLength" value="2" min="0.5" max="520" step="0.5" /></span>
+            <select id="simUnit" class="sim-select"><option value="hours">hours</option><option value="days">days</option><option value="weeks">weeks</option><option value="months">months</option><option value="years" selected>years</option></select>
           </label>
-          <label>Explained by <select id="simAi" class="sim-select"></select></label>
+          <label>AI <select id="simAi" class="sim-select"></select></label>
         </div>
         <button class="btn btn-primary" id="simRun" type="submit">Run simulation</button>
         <div class="sim-error" id="simError"></div>
@@ -278,7 +285,7 @@
           <div><span id="simDayMove"></span><span class="goal-muted" id="simExpectedNow"></span></div>
         </div>
         <canvas id="simCanvas" class="sim-canvas"></canvas>
-        <div class="sim-legend"><span class="lg-up">▬ up day</span><span class="lg-down">▬ down day</span><span class="lg-exp">┅ expected</span><span class="lg-band">█ likely range (8 in 10 futures)</span></div>
+        <div class="sim-legend"><span class="lg-up">▬ went up</span><span class="lg-down">▬ went down</span><span class="lg-exp">┅ expected</span><span class="lg-band">█ likely range (8 in 10 futures)</span></div>
         <div class="sim-controls">
           <button class="btn btn-outline" id="simPlay">❚❚ Pause</button>
           <div class="sim-speeds">
@@ -290,6 +297,7 @@
             <button class="sim-speed" data-speed="5">5×</button>
             <button class="sim-speed" data-speed="10">10×</button>
           </div>
+          <span class="goal-muted sim-speed-note" id="simSpeedNote"></span>
           <button class="btn btn-outline" id="simSkip">Skip to end ⏭</button>
           <button class="btn btn-primary" id="simTimelineBtn" style="display:none">View timeline</button>
         </div>

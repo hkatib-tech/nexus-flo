@@ -5,7 +5,7 @@ const https    = require('https');
 const fs       = require('fs');
 const cookieSession = require('cookie-session');
 const store    = require('./store');
-const { runSimulation, DAYS_PER_YEAR } = require('./simulate');
+const { runSimulation, DAYS_PER_YEAR, BARS_PER_DAY_5M } = require('./simulate');
 const bcrypt   = require('bcryptjs');
 const AnthropicSDK = require('@anthropic-ai/sdk');
 const Anthropic    = AnthropicSDK.default || AnthropicSDK;
@@ -474,22 +474,32 @@ app.post('/api/simulate', requireAuth, async (req, res) => {
   const symbols = [...new Set((Array.isArray(req.body.symbols) ? req.body.symbols : [])
     .map(x => String(x).toUpperCase().trim()).filter(x => /^[A-Z0-9.\-]{1,10}$/.test(x)))].slice(0, 5);
   const amount = Math.max(1, Math.min(10_000_000, Number(req.body.amount) || 500));
-  const unit   = { days: 1, weeks: 5, months: 21, years: DAYS_PER_YEAR }[req.body.unit] || DAYS_PER_YEAR;
-  const days   = Math.max(5, Math.min(10 * DAYS_PER_YEAR, Math.round((Number(req.body.length) || 2) * unit)));
+  const len    = Number(req.body.length) || 2;
+  let interval = '1d', days;
+  if (req.body.unit === 'hours') {
+    // Day trading: 5-minute steps, up to 5 trading days (32.5 market hours)
+    interval = '5m';
+    days = Math.max(1, Math.min(5 * BARS_PER_DAY_5M, Math.round(len * 12)));
+  } else {
+    const unit = { days: 1, weeks: 5, months: 21, years: DAYS_PER_YEAR }[req.body.unit] || DAYS_PER_YEAR;
+    days = Math.max(1, Math.min(10 * DAYS_PER_YEAR, Math.round(len * unit)));
+  }
   if (!symbols.length) return res.status(400).json({ error: 'Pick at least one stock to simulate.' });
 
   let sim;
-  try { sim = await runSimulation(httpGet, { symbols, amount, days }); }
+  try { sim = await runSimulation(httpGet, { symbols, amount, days, interval }); }
   catch (e) { return res.status(400).json({ error: e.message || 'Could not run the simulation.' }); }
 
-  // Short explanation from the AI, if the plan has messages left
+  // Short explanation from the AI the user picked (all five are available in Simulate),
+  // if the plan has AI messages left today
   sim.ai = null;
   const plan = userPlan(req.user), used = usageToday(req.user);
-  const aiId = plan.ais.includes(req.body.ai) ? req.body.ai : plan.ais[0];
+  const aiId = AIS[req.body.ai] ? req.body.ai : 'long';
+  const span = interval === '5m' ? `${(days / 12).toFixed(days % 12 ? 2 : 0)} market hours in 5-minute steps` : `${days} trading days`;
   if (anthropic && (plan.dailyMessages == null || used < plan.dailyMessages)) {
     try {
-      const facts = `Simulated $${amount} split evenly across ${sim.stocks.map(s => `${s.symbol} (${s.name}; past growth ${s.histAnnual}%/yr, used ${s.usedAnnual}%/yr, yearly swings about ${s.volAnnual}%)`).join(', ')} for ${days} trading days.
-Expected (middle) result: $${sim.expected}. Likely range (10th-90th percentile): $${sim.low} to $${sim.high}. Chance of ending with a profit: ${sim.profitChance}%. Chance of losing more than 20%: ${sim.bigLossChance}%. Based on ${sim.historyDays} days of real price history since ${sim.historyFrom}.`;
+      const facts = `Simulated $${amount} split evenly across ${sim.stocks.map(s => `${s.symbol} (${s.name}; ${s.histAnnual != null ? `past growth ${s.histAnnual}%/yr, used ${s.usedAnnual}%/yr, ` : ''}yearly swings about ${s.volAnnual}%)`).join(', ')} for ${span}.
+Expected (middle) result: $${sim.expected}. Likely range (10th-90th percentile): $${sim.low} to $${sim.high}. Chance of ending with a profit: ${sim.profitChance}%. Chance of losing more than 20%: ${sim.bigLossChance}%. Based on ${sim.historyDays} real ${interval === '5m' ? '5-minute price bars' : 'days of prices'} since ${sim.historyFrom}.`;
       const msg = await anthropic.beta.messages.create({
         model: 'claude-opus-5-5', max_tokens: 1500,
         output_config: { effort: 'low' },
