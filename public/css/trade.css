@@ -778,3 +778,10 @@
 .sim-search-wrap input:focus { border-color: var(--purple); }
 .sim-results { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 10; max-height: 300px; overflow-y: auto; box-shadow: var(--shadow); }
 .sim-speed-note { font-size: 11px; }
+
+/* Buttons: no browser-default gray background on the dark theme */
+button.btn { background: transparent; color: var(--text-muted); font-family: 'Inter', sans-serif; }
+button.btn-primary { background: var(--purple); color: #fff; }
+button.btn-primary:hover { background: var(--purple-dark); }
+button.btn-outline { border: 1px solid var(--border-light); color: var(--text); }
+.nav .btn-ghost:hover { color: var(--text); background: rgba(255,255,255,0.05); }
