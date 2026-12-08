@@ -52,7 +52,7 @@ function renderMarket(data) {
               : ['neutral', `${q.belowHigh}% off high`];
     return `
       <a class="ticker-row" href="/trade?symbol=${encodeURIComponent(r.symbol)}">
-        <div class="ticker-info"><span class="ticker-sym">${escapeHtml(r.symbol)}</span><span class="ticker-name">${escapeHtml(r.name || q.name || '')}</span></div>
+        <div class="ticker-info"><span class="ticker-sym">${escapeHtml(r.symbol)}</span><span class="ticker-name">${escapeHtml(r.name || q.name || '')}${r.country && r.country !== 'United States' ? ' · ' + escapeHtml(r.country) : ''}</span></div>
         <div class="ticker-signal ${tag[0]}">${tag[1]}</div>
         <div class="sparkline">${sparkline(q.spark, up)}</div>
         <div class="ticker-price">
@@ -78,7 +78,7 @@ async function doSearch() {
 }
 searchInput.addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(doSearch, 250); });
 doSearch();
-setInterval(() => { if (document.visibilityState === 'visible') doSearch(); }, 60000);
+setInterval(() => { if (document.visibilityState === 'visible') doSearch(); }, 20000);
 
 // ===== FIVE AIs =====
 fetch('/api/config').then(r => r.json()).then(cfg => {

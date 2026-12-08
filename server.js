@@ -3,6 +3,7 @@ const express  = require('express');
 const path     = require('path');
 const https    = require('https');
 const fs       = require('fs');
+const zlib     = require('zlib');
 const cookieSession = require('cookie-session');
 const store    = require('./store');
 const { runSimulation, DAYS_PER_YEAR, BARS_PER_DAY_5M } = require('./simulate');
@@ -179,8 +180,32 @@ const POPULAR = [
   ['ADBE','Adobe Inc.'],['CRM','Salesforce Inc.'],['ORCL','Oracle Corp.'],['PYPL','PayPal Holdings'],
   ['MO','Altria Group'],['SCHD','Schwab US Dividend ETF'],['VOO','Vanguard S&P 500 ETF'],['ARM','Arm Holdings'],
 ];
-let UNIVERSE = POPULAR.map(([symbol, name]) => ({ symbol, name }));
 const POPULAR_SET = new Set(POPULAR.map(p => p[0]));
+
+// World list: ~97,000 stocks on 87 exchanges (FinanceDatabase by Jeroen Bouma, MIT license),
+// bundled in assets/world-stocks.json.gz. Rebuild it with scripts/build-world-stocks.py.
+let WORLD = [];
+try {
+  WORLD = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, 'assets', 'world-stocks.json.gz'))))
+    .map(([symbol, name, country, exchange]) => ({ symbol, name, country, exchange }));
+} catch (e) { console.log('World stock list not loaded:', e.message); }
+
+// Everyday names people search for that aren't in the official company name
+const ALIASES = {
+  '2222.SR': 'Aramco', '2010.SR': 'SABIC', '1120.SR': 'Al Rajhi', '7010.SR': 'STC', '1180.SR': 'SNB Al Ahli',
+  'GOOGL': 'Google', 'GOOG': 'Google', 'META': 'Facebook Instagram WhatsApp', 'BRK-B': 'Berkshire Buffett',
+  'TSM': 'TSMC', 'BABA': 'Taobao', 'KO': 'Coke', 'MCD': 'McDonalds', 'WMT': 'Walmart', 'XOM': 'Exxon',
+};
+let UNIVERSE = [];
+function buildUniverse(usList) {
+  // US exchange list first (always current), then the rest of the world
+  const map = new Map();
+  for (const s of usList) map.set(s.symbol, { ...s, country: 'United States' });
+  for (const s of WORLD) if (!map.has(s.symbol)) map.set(s.symbol, s);
+  for (const [symbol, name] of POPULAR) if (!map.has(symbol)) map.set(symbol, { symbol, name, country: 'United States' });
+  UNIVERSE = [...map.values()].map(s => ({ ...s, _sym: s.symbol.toUpperCase(), _name: ((s.name || '') + (ALIASES[s.symbol] ? ' ' + ALIASES[s.symbol] : '')).toUpperCase() }));
+}
+buildUniverse([]);
 
 function httpGet(url, headers = {}) {
   return new Promise((resolve, reject) => {
@@ -220,8 +245,8 @@ async function loadUniverse() {
       list.set(sym, { symbol: sym, name: cleanName(f[1]) });
     }
     if (list.size > 1000) {
-      UNIVERSE = [...list.values()];
-      console.log(`Loaded ${UNIVERSE.length} US-listed symbols`);
+      buildUniverse([...list.values()]);
+      console.log(`Loaded ${list.size} US-listed symbols, ${UNIVERSE.length} stocks in total`);
     }
   } catch (e) {
     console.log('Could not load full stock list, using built-in list:', e.message);
@@ -235,7 +260,7 @@ function searchUniverse(q, limit) {
   if (!q) return POPULAR.slice(0, limit).map(([symbol, name]) => ({ symbol, name }));
   const scored = [];
   for (const s of UNIVERSE) {
-    const sym = s.symbol, name = s.name.toUpperCase();
+    const sym = s._sym, name = s._name;
     let score = -1;
     if (sym === q) score = 0;
     else if (sym.startsWith(q)) score = 1;
@@ -243,26 +268,45 @@ function searchUniverse(q, limit) {
     else if (sym.includes(q)) score = 3;
     else if (name.includes(q)) score = 4;
     if (score < 0) continue;
-    if (POPULAR_SET.has(sym)) score -= 0.5; // well-known names first
+    if (POPULAR_SET.has(sym)) score -= 0.5;      // well-known names first
+    else if (sym.includes('.')) score += 0.3;    // copies listed abroad after the home listing
     scored.push([score, sym.length, s]);
   }
   scored.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2].symbol.localeCompare(b[2].symbol));
-  return { total: scored.length, results: scored.slice(0, limit).map(x => x[2]) };
+  return { total: scored.length, results: scored.slice(0, limit).map(x => { const { _sym, _name, ...pub } = x[2]; return pub; }) };
 }
 
-// ===== LIVE QUOTES (Yahoo Finance, cached 60s) =====
+// ===== LIVE QUOTES (Yahoo Finance, cached 15s) =====
+// Prices of stocks outside the US are converted to US dollars, since the paper account is in dollars.
+const QUOTE_TTL = 15_000;
 const quoteCache = new Map();
+const fxCache = new Map();
+async function usdRate(currency) {
+  if (!currency || currency === 'USD') return 1;
+  // Some exchanges quote in cents/pence: GBp (London), ZAc (Johannesburg), ILA (Tel Aviv)
+  const sub = { GBp: ['GBP', 100], GBX: ['GBP', 100], ZAc: ['ZAR', 100], ILA: ['ILS', 100] }[currency];
+  const [cur, div] = sub || [currency.toUpperCase(), 1];
+  const hit = fxCache.get(cur);
+  if (hit && Date.now() - hit.t < 10 * 60_000) return hit.rate / div;
+  const raw  = await httpGet(`https://query1.finance.yahoo.com/v8/finance/chart/${cur}USD=X?interval=1d&range=5d`);
+  const rate = JSON.parse(raw).chart.result[0].meta.regularMarketPrice;
+  if (!(rate > 0)) throw new Error('no fx rate');
+  fxCache.set(cur, { t: Date.now(), rate });
+  return rate / div;
+}
+
 async function fetchQuote(symbol) {
   const hit = quoteCache.get(symbol);
-  if (hit && Date.now() - hit.t < 60_000) return hit.q;
+  if (hit && Date.now() - hit.t < QUOTE_TTL) return hit.q;
   let q = { symbol, ok: false };
   try {
     const raw  = await httpGet(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=1y`);
     const r    = JSON.parse(raw).chart.result[0];
     const meta = r.meta;
-    const closes = (r.indicators.quote[0].close || []).filter(c => c != null);
-    const price  = meta.regularMarketPrice ?? closes[closes.length - 1];
-    const prev   = meta.previousClose ?? closes[closes.length - 2] ?? price;
+    const fx   = await usdRate(meta.currency);
+    const closes = (r.indicators.quote[0].close || []).filter(c => c != null).map(c => c * fx);
+    const price  = meta.regularMarketPrice != null ? meta.regularMarketPrice * fx : closes[closes.length - 1];
+    const prev   = meta.previousClose != null ? meta.previousClose * fx : (closes[closes.length - 2] ?? price);
     const high   = Math.max(...closes, price), low = Math.min(...closes, price);
     const back5  = closes[closes.length - 6] ?? closes[0] ?? price;
     q = {
@@ -274,6 +318,8 @@ async function fetchQuote(symbol) {
       high52: +high.toFixed(2), low52: +low.toFixed(2),
       belowHigh: +(((high - price) / high) * 100).toFixed(1),
       spark: closes.slice(-30).map(c => +c.toFixed(2)),
+      currency: meta.currency || 'USD',
+      localPrice: meta.currency && meta.currency !== 'USD' ? +(+meta.regularMarketPrice).toFixed(2) : undefined,
     };
   } catch {}
   quoteCache.set(symbol, { t: Date.now(), q });
@@ -300,7 +346,7 @@ app.get('/api/prices', async (req, res) => {
 });
 
 app.get('/api/quotes', async (req, res) => {
-  const symbols = String(req.query.symbols || '').toUpperCase().split(',').filter(s => /^[A-Z0-9.\-]{1,10}$/.test(s));
+  const symbols = String(req.query.symbols || '').toUpperCase().split(',').filter(s => /^[A-Z0-9.\-]{1,15}$/.test(s));
   res.json(await fetchQuotes(symbols));
 });
 
@@ -472,7 +518,7 @@ app.post('/api/chat', requireAuth, async (req, res) => {
 // ===== SIMULATOR =====
 app.post('/api/simulate', requireAuth, async (req, res) => {
   const symbols = [...new Set((Array.isArray(req.body.symbols) ? req.body.symbols : [])
-    .map(x => String(x).toUpperCase().trim()).filter(x => /^[A-Z0-9.\-]{1,10}$/.test(x)))].slice(0, 5);
+    .map(x => String(x).toUpperCase().trim()).filter(x => /^[A-Z0-9.\-]{1,15}$/.test(x)))].slice(0, 5);
   const amount = Math.max(1, Math.min(10_000_000, Number(req.body.amount) || 500));
   const len    = Number(req.body.length) || 2;
   let interval = '1d', days;

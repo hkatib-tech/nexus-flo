@@ -446,7 +446,7 @@ async function fetchRealPrices() {
     const syms = [...new Set([...STOCKS.map(s => s.sym), ...Object.keys(state.positions), ...Object.keys(state.shorts || {})])];
     const data = await (await fetch('/api/quotes?symbols=' + syms.join(','))).json();
     syms.forEach(sym => { if (data[sym]) addStock(sym, data[sym].name, data[sym]); });
-    renderStocks(); updatePanelPrice(); renderPortfolio();
+    renderStocks(); updatePanelPrice(); renderPortfolio(); checkSafeLock();
   } catch {}
 }
 
@@ -663,7 +663,7 @@ tradeSearch.addEventListener('input', () => {
     searchResults.innerHTML = `<div class="search-head">${data.total.toLocaleString()} matches</div>` + (data.results.map(r => {
       const q = r.quote, up = q && q.change >= 0;
       return `<div class="search-row ${q ? '' : 'disabled'}" data-sym="${escapeHtml(r.symbol)}" data-name="${escapeHtml(r.name || '')}">
-        <div><strong>${escapeHtml(r.symbol)}</strong> <span class="goal-muted">${escapeHtml(r.name || '')}</span></div>
+        <div><strong>${escapeHtml(r.symbol)}</strong> <span class="goal-muted">${escapeHtml(r.name || '')}${r.country && r.country !== 'United States' ? ' · ' + escapeHtml(r.country) : ''}</span></div>
         <div>${q ? `$${q.price.toFixed(2)} <span class="stock-change ${up ? 'up' : 'down'}">${up ? '+' : ''}${q.change.toFixed(2)}%</span>` : '<span class="goal-muted">no price</span>'}</div>
       </div>`;
     }).join('') || '<div class="search-head">No matches</div>');
@@ -709,8 +709,8 @@ async function init() {
   Object.entries(state.shorts).forEach(([sym, p]) => { if (!priceMap[sym]) { addStock(sym, sym, null); priceMap[sym] = p.entryPrice; changeMap[sym] = 0; } });
   renderStocks(); renderPortfolio(); updateCashDisplay(); initSafeLock();
   fetchRealPrices();
-  setInterval(fetchRealPrices, 30000);
-  setInterval(tickPrices, 2000);
+  // Real prices every 15 seconds (no made-up in-between moves)
+  setInterval(fetchRealPrices, 15000);
   // Opened from the home page market list: /trade?symbol=XYZ
   const wanted = new URLSearchParams(location.search).get('symbol');
   if (wanted) {

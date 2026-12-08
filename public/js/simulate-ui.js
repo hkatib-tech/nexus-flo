@@ -54,7 +54,7 @@
       $('simResults').style.display = 'block';
       $('simResults').innerHTML = data.results.map(r => {
         const qt = r.quote, up = qt && qt.change >= 0;
-        return `<div class="search-row" data-sym="${escapeHtml(r.symbol)}"><div><strong>${escapeHtml(r.symbol)}</strong> <span class="goal-muted">${escapeHtml(r.name || '')}</span></div>
+        return `<div class="search-row" data-sym="${escapeHtml(r.symbol)}"><div><strong>${escapeHtml(r.symbol)}</strong> <span class="goal-muted">${escapeHtml(r.name || '')}${r.country && r.country !== 'United States' ? ' · ' + escapeHtml(r.country) : ''}</span></div>
           <div>${qt ? `$${qt.price.toFixed(2)} <span class="stock-change ${up ? 'up' : 'down'}">${up ? '+' : ''}${qt.change.toFixed(2)}%</span>` : ''}</div></div>`;
       }).join('') || '<div class="search-head">No matches</div>';
       $('simResults').querySelectorAll('.search-row').forEach(row => row.addEventListener('click', () => addPick(row.dataset.sym)));
@@ -65,7 +65,7 @@
     e.preventDefault();
     const first = $('simResults').querySelector('.search-row');
     if (first) addPick(first.dataset.sym);
-    else if (/^[a-z0-9.\-]{1,10}$/i.test($('simSearch').value.trim())) addPick($('simSearch').value.trim());
+    else if (/^[a-z0-9.\-]{1,15}$/i.test($('simSearch').value.trim())) addPick($('simSearch').value.trim());
   });
   $('simUseMine').addEventListener('click', () => {
     const owned = [...Object.keys(state.positions), ...Object.keys(state.shorts || {})];
