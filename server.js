@@ -5,21 +5,60 @@ const https    = require('https');
 const fs       = require('fs');
 const session  = require('express-session');
 const bcrypt   = require('bcryptjs');
+const AnthropicSDK = require('@anthropic-ai/sdk');
+const Anthropic    = AnthropicSDK.default || AnthropicSDK;
 
 const app  = express();
 const PORT = process.env.PORT || 3001;
+const DATA_DIR = path.join(__dirname, 'data');
+if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+
+// ===== THE FIVE AIs =====
+const AIS = {
+  long: {
+    id: 'long', name: 'Atlas', title: 'Long-Term Investor', emoji: '🏦',
+    blurb: 'Builds a portfolio to hold for years. Looks for strong companies trading below their usual price.',
+    style: 'You are Atlas, a long-term investing AI. Think in years, not days. Favour quality companies, diversification, buying dips in strong businesses, and patience. Discourage over-trading.'
+  },
+  swing: {
+    id: 'swing', name: 'Wave', title: 'Swing Trader', emoji: '🌊',
+    blurb: 'Rides moves that last days to weeks. Watches momentum and trends.',
+    style: 'You are Wave, a swing trading AI. Think in days to weeks. Look at momentum, recent trend and today\'s % change. Always mention a take-profit and a stop-loss level.'
+  },
+  day: {
+    id: 'day', name: 'Pulse', title: 'Day Trader', emoji: '⚡',
+    blurb: 'Fast trades inside one day. High risk, high attention.',
+    style: 'You are Pulse, a day trading AI. Think in minutes to hours. Focus on today\'s biggest movers and volatility. Always warn that day trading is the riskiest style and suggest small position sizes.'
+  },
+  dividend: {
+    id: 'dividend', name: 'Harvest', title: 'Dividend & Income', emoji: '🌾',
+    blurb: 'Steady, lower-risk income from companies that pay dividends.',
+    style: 'You are Harvest, a dividend and income AI. Favour stable dividend payers, ETFs and low volatility. Prioritise protecting the money over fast growth.'
+  },
+  coach: {
+    id: 'coach', name: 'Sage', title: 'Trading Coach', emoji: '🎓',
+    blurb: 'Teaches you how trading works, step by step, using your own portfolio.',
+    style: 'You are Sage, a friendly trading teacher. Explain ideas simply, with a short example using the user\'s own portfolio. Teach, don\'t just tell.'
+  }
+};
+
+// ===== PLANS =====
+// Payments are not connected yet: during the beta anyone can pick any plan.
+const PLANS = {
+  starter: { id: 'starter', name: 'Starter', price: 0,   ais: ['long'],                      dailyMessages: 3,    autopilot: false },
+  normal:  { id: 'normal',  name: 'Normal',  price: 20,  ais: ['long','swing','dividend'],   dailyMessages: 50,   autopilot: true  },
+  pro:     { id: 'pro',     name: 'Pro',     price: 40,  ais: Object.keys(AIS),              dailyMessages: null, autopilot: true, devices: 2 },
+  team:    { id: 'team',    name: 'Team',    price: 200, ais: Object.keys(AIS),              dailyMessages: null, autopilot: true, members: 10 },
+};
 
 // ===== USERS & PORTFOLIOS =====
-const USERS_FILE = path.join(__dirname, 'data', 'users.json');
-
+const USERS_FILE = path.join(DATA_DIR, 'users.json');
 function readUsers() {
   try { return JSON.parse(fs.readFileSync(USERS_FILE, 'utf8')); } catch { return {}; }
 }
-function writeUsers(users) {
-  fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2));
-}
+function writeUsers(users) { fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2)); }
 function getPortfolioPath(userId) {
-  return path.join(__dirname, 'data', `portfolio_${userId}.json`);
+  return path.join(DATA_DIR, `portfolio_${userId.replace(/[^a-z0-9._-]/gi, '_')}.json`);
 }
 function readPortfolio(userId) {
   try { return JSON.parse(fs.readFileSync(getPortfolioPath(userId), 'utf8')); }
@@ -28,20 +67,25 @@ function readPortfolio(userId) {
 function writePortfolio(userId, portfolio) {
   fs.writeFileSync(getPortfolioPath(userId), JSON.stringify(portfolio));
 }
+function userPlan(user) { return PLANS[user?.plan] || PLANS.starter; }
+function today() { return new Date().toISOString().slice(0, 10); }
+function usageToday(user) { return user?.usage?.date === today() ? user.usage.count : 0; }
 
 // ===== MIDDLEWARE =====
-app.use(express.json());
+app.use(express.json({ limit: '200kb' }));
 app.use(express.urlencoded({ extended: true }));
+app.set('trust proxy', 1);
 app.use(session({
   secret: process.env.SESSION_SECRET || 'nexus-secret',
   resave: false,
   saveUninitialized: false,
-  cookie: { maxAge: 7 * 24 * 60 * 60 * 1000 } // 7 days
+  cookie: { maxAge: 7 * 24 * 60 * 60 * 1000 }
 }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 function requireAuth(req, res, next) {
   if (req.session.userId) return next();
+  if (req.path.startsWith('/api/')) return res.status(401).json({ error: 'Not logged in' });
   res.redirect('/login');
 }
 
@@ -52,7 +96,7 @@ app.get('/login', (req, res) => {
 });
 
 app.post('/auth/signup', async (req, res) => {
-  const { username, password } = req.body;
+  const { username, password, plan } = req.body;
   if (!username || !password) return res.json({ error: 'Username and password required.' });
   if (username.length < 3) return res.json({ error: 'Username must be at least 3 characters.' });
   if (password.length < 6) return res.json({ error: 'Password must be at least 6 characters.' });
@@ -62,7 +106,7 @@ app.post('/auth/signup', async (req, res) => {
   if (users[key]) return res.json({ error: 'Username already taken.' });
 
   const hash = await bcrypt.hash(password, 10);
-  users[key] = { id: key, username, hash, createdAt: new Date().toISOString() };
+  users[key] = { id: key, username, hash, plan: PLANS[plan] ? plan : 'starter', createdAt: new Date().toISOString() };
   writeUsers(users);
 
   req.session.userId   = key;
@@ -75,7 +119,7 @@ app.post('/auth/login', async (req, res) => {
   const users = readUsers();
   const key   = username?.toLowerCase();
   const user  = users[key];
-  if (!user) return res.json({ error: 'Invalid username or password.' });
+  if (!user || !password) return res.json({ error: 'Invalid username or password.' });
 
   const match = await bcrypt.compare(password, user.hash);
   if (!match) return res.json({ error: 'Invalid username or password.' });
@@ -91,7 +135,32 @@ app.post('/auth/logout', (req, res) => {
 
 app.get('/api/me', (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not logged in' });
-  res.json({ username: req.session.username, userId: req.session.userId });
+  const user = readUsers()[req.session.userId];
+  const plan = userPlan(user);
+  res.json({
+    username: req.session.username, userId: req.session.userId,
+    plan, messagesUsedToday: usageToday(user),
+  });
+});
+
+// Public info used by the home page and the trade page
+app.get('/api/config', (req, res) => {
+  res.json({
+    ais: Object.values(AIS).map(({ style, ...pub }) => pub),
+    plans: PLANS,
+  });
+});
+
+// Switch plan (beta: free, no payment yet)
+app.post('/api/plan', requireAuth, (req, res) => {
+  const { plan } = req.body;
+  if (!PLANS[plan]) return res.status(400).json({ error: 'Unknown plan' });
+  const users = readUsers();
+  const user  = users[req.session.userId];
+  if (!user) return res.status(401).json({ error: 'Not logged in' });
+  user.plan = plan;
+  writeUsers(users);
+  res.json({ ok: true, plan: PLANS[plan] });
 });
 
 // ===== PORTFOLIO API =====
@@ -100,100 +169,318 @@ app.get('/api/portfolio', requireAuth, (req, res) => {
 });
 
 app.post('/api/portfolio', requireAuth, (req, res) => {
-  writePortfolio(req.session.userId, req.body);
+  const p = req.body || {};
+  if (typeof p.cash !== 'number' || !isFinite(p.cash) || p.cash < 0 || p.cash > 10_000_000) {
+    return res.status(400).json({ error: 'Invalid portfolio' });
+  }
+  writePortfolio(req.session.userId, { cash: p.cash, positions: p.positions || {}, shorts: p.shorts || {} });
   res.json({ ok: true });
 });
 
-// ===== STOCK PRICES =====
-const SYMBOLS = ['AAPL','TSLA','NVDA','MSFT','AMZN','GOOGL','META','AMD','NFLX','SPY','PLTR','COIN','GME','BABA','DIS'];
+// ===== STOCK UNIVERSE (every US-listed stock) =====
+// Built-in list used until the full NASDAQ directory loads (or if it can't be reached).
+const POPULAR = [
+  ['AAPL','Apple Inc.'],['MSFT','Microsoft Corp.'],['NVDA','NVIDIA Corp.'],['AMZN','Amazon.com Inc.'],
+  ['GOOGL','Alphabet Inc.'],['META','Meta Platforms'],['TSLA','Tesla Inc.'],['AMD','Advanced Micro Devices'],
+  ['NFLX','Netflix Inc.'],['SPY','SPDR S&P 500 ETF'],['QQQ','Invesco QQQ ETF'],['PLTR','Palantir Technologies'],
+  ['COIN','Coinbase Global'],['GME','GameStop Corp.'],['BABA','Alibaba Group'],['DIS','Walt Disney Co.'],
+  ['AVGO','Broadcom Inc.'],['JPM','JPMorgan Chase'],['V','Visa Inc.'],['MA','Mastercard Inc.'],
+  ['JNJ','Johnson & Johnson'],['PG','Procter & Gamble'],['KO','Coca-Cola Co.'],['PEP','PepsiCo Inc.'],
+  ['COST','Costco Wholesale'],['WMT','Walmart Inc.'],['XOM','Exxon Mobil'],['CVX','Chevron Corp.'],
+  ['ABBV','AbbVie Inc.'],['T','AT&T Inc.'],['VZ','Verizon Communications'],['O','Realty Income Corp.'],
+  ['INTC','Intel Corp.'],['UBER','Uber Technologies'],['SHOP','Shopify Inc.'],['SOFI','SoFi Technologies'],
+  ['NKE','Nike Inc.'],['SBUX','Starbucks Corp.'],['MCD','McDonald\'s Corp.'],['BA','Boeing Co.'],
+  ['ADBE','Adobe Inc.'],['CRM','Salesforce Inc.'],['ORCL','Oracle Corp.'],['PYPL','PayPal Holdings'],
+  ['MO','Altria Group'],['SCHD','Schwab US Dividend ETF'],['VOO','Vanguard S&P 500 ETF'],['ARM','Arm Holdings'],
+];
+let UNIVERSE = POPULAR.map(([symbol, name]) => ({ symbol, name }));
+const POPULAR_SET = new Set(POPULAR.map(p => p[0]));
 
-function fetchQuote(symbol) {
-  return new Promise((resolve) => {
-    const url     = `https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d&range=2d`;
-    const options = { headers: { 'User-Agent': 'Mozilla/5.0' } };
-    https.get(url, options, (res) => {
+function httpGet(url, headers = {}) {
+  return new Promise((resolve, reject) => {
+    https.get(url, { headers: { 'User-Agent': 'Mozilla/5.0', ...headers } }, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        res.resume(); return httpGet(res.headers.location, headers).then(resolve, reject);
+      }
       let data = '';
       res.on('data', c => data += c);
-      res.on('end', () => {
-        try {
-          const meta      = JSON.parse(data).chart.result[0].meta;
-          const price     = meta.regularMarketPrice;
-          const prevClose = meta.chartPreviousClose || meta.previousClose;
-          const change    = prevClose ? ((price - prevClose) / prevClose) * 100 : 0;
-          resolve({ symbol, price: +price.toFixed(2), change: +change.toFixed(2), ok: true });
-        } catch { resolve({ symbol, ok: false }); }
-      });
-    }).on('error', () => resolve({ symbol, ok: false }));
+      res.on('end', () => res.statusCode === 200 ? resolve(data) : reject(new Error('HTTP ' + res.statusCode)));
+    }).on('error', reject).setTimeout(15000, function () { this.destroy(new Error('timeout')); });
   });
 }
 
+function cleanName(name) {
+  return name.replace(/ - (Common Stock|Class [A-Z] Common Stock|Ordinary Shares|American Depositary Shares).*$/i, '')
+             .replace(/ (Common Stock|Ordinary Shares)$/i, '').trim();
+}
+
+async function loadUniverse() {
+  try {
+    const [nasdaq, other] = await Promise.all([
+      httpGet('https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt'),
+      httpGet('https://www.nasdaqtrader.com/dynamic/SymDir/otherlisted.txt'),
+    ]);
+    const list = new Map();
+    for (const line of nasdaq.split('\n').slice(1)) {
+      const f = line.split('|');
+      if (f.length < 7 || f[3] === 'Y' || f[0].startsWith('File Creation')) continue; // skip test issues
+      list.set(f[0], { symbol: f[0], name: cleanName(f[1]) });
+    }
+    for (const line of other.split('\n').slice(1)) {
+      const f = line.split('|');
+      if (f.length < 7 || f[6] === 'Y' || f[0].startsWith('File Creation')) continue;
+      const sym = f[0].replace('.', '-');
+      if (/[$=+^]/.test(sym)) continue;
+      list.set(sym, { symbol: sym, name: cleanName(f[1]) });
+    }
+    if (list.size > 1000) {
+      UNIVERSE = [...list.values()];
+      console.log(`Loaded ${UNIVERSE.length} US-listed symbols`);
+    }
+  } catch (e) {
+    console.log('Could not load full stock list, using built-in list:', e.message);
+  }
+}
+loadUniverse();
+setInterval(loadUniverse, 24 * 60 * 60 * 1000);
+
+function searchUniverse(q, limit) {
+  q = q.trim().toUpperCase();
+  if (!q) return POPULAR.slice(0, limit).map(([symbol, name]) => ({ symbol, name }));
+  const scored = [];
+  for (const s of UNIVERSE) {
+    const sym = s.symbol, name = s.name.toUpperCase();
+    let score = -1;
+    if (sym === q) score = 0;
+    else if (sym.startsWith(q)) score = 1;
+    else if (name.startsWith(q)) score = 2;
+    else if (sym.includes(q)) score = 3;
+    else if (name.includes(q)) score = 4;
+    if (score < 0) continue;
+    if (POPULAR_SET.has(sym)) score -= 0.5; // well-known names first
+    scored.push([score, sym.length, s]);
+  }
+  scored.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2].symbol.localeCompare(b[2].symbol));
+  return { total: scored.length, results: scored.slice(0, limit).map(x => x[2]) };
+}
+
+// ===== LIVE QUOTES (Yahoo Finance, cached 60s) =====
+const quoteCache = new Map();
+async function fetchQuote(symbol) {
+  const hit = quoteCache.get(symbol);
+  if (hit && Date.now() - hit.t < 60_000) return hit.q;
+  let q = { symbol, ok: false };
+  try {
+    const raw  = await httpGet(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=1y`);
+    const r    = JSON.parse(raw).chart.result[0];
+    const meta = r.meta;
+    const closes = (r.indicators.quote[0].close || []).filter(c => c != null);
+    const price  = meta.regularMarketPrice ?? closes[closes.length - 1];
+    const prev   = meta.previousClose ?? closes[closes.length - 2] ?? price;
+    const high   = Math.max(...closes, price), low = Math.min(...closes, price);
+    const back5  = closes[closes.length - 6] ?? closes[0] ?? price;
+    q = {
+      symbol, ok: true,
+      name: meta.longName || meta.shortName || null,
+      price: +price.toFixed(2),
+      change: +(prev ? ((price - prev) / prev) * 100 : 0).toFixed(2),
+      change5d: +(((price - back5) / back5) * 100).toFixed(2),
+      high52: +high.toFixed(2), low52: +low.toFixed(2),
+      belowHigh: +(((high - price) / high) * 100).toFixed(1),
+      spark: closes.slice(-30).map(c => +c.toFixed(2)),
+    };
+  } catch {}
+  quoteCache.set(symbol, { t: Date.now(), q });
+  return q;
+}
+async function fetchQuotes(symbols) {
+  const out = {};
+  const list = [...new Set(symbols)].slice(0, 60);
+  // a few at a time so Yahoo doesn't block us
+  for (let i = 0; i < list.length; i += 10) {
+    const batch = await Promise.all(list.slice(i, i + 10).map(fetchQuote));
+    batch.forEach(q => { if (q.ok) out[q.symbol] = q; });
+  }
+  return out;
+}
+
+const SYMBOLS = ['AAPL','TSLA','NVDA','MSFT','AMZN','GOOGL','META','AMD','NFLX','SPY','PLTR','COIN','GME','BABA','DIS'];
+
 app.get('/api/prices', async (req, res) => {
-  const results = await Promise.all(SYMBOLS.map(fetchQuote));
-  const prices  = {};
-  results.forEach(r => { if (r.ok) prices[r.symbol] = { price: r.price, change: r.change }; });
+  const quotes = await fetchQuotes(SYMBOLS);
+  const prices = {};
+  Object.values(quotes).forEach(q => { prices[q.symbol] = { price: q.price, change: q.change }; });
   res.json(prices);
 });
 
+app.get('/api/quotes', async (req, res) => {
+  const symbols = String(req.query.symbols || '').toUpperCase().split(',').filter(s => /^[A-Z0-9.\-]{1,10}$/.test(s));
+  res.json(await fetchQuotes(symbols));
+});
+
+app.get('/api/search', async (req, res) => {
+  const q     = String(req.query.q || '').slice(0, 40);
+  const limit = Math.min(parseInt(req.query.limit) || 12, 25);
+  const found = searchUniverse(q, limit);
+  const results = Array.isArray(found) ? found : found.results;
+  const total   = Array.isArray(found) ? found.length : found.total;
+  const quotes  = await fetchQuotes(results.map(r => r.symbol));
+  res.json({
+    total, universe: UNIVERSE.length,
+    results: results.map(r => ({ ...r, name: r.name || quotes[r.symbol]?.name, quote: quotes[r.symbol] || null })),
+  });
+});
+
+// ===== GOAL PLANNER =====
+const WATCH = {
+  long:     ['AAPL','MSFT','NVDA','GOOGL','AMZN','META','AVGO','COST','V','JPM','VOO','QQQ'],
+  dividend: ['KO','PG','JNJ','PEP','O','SCHD','VZ','XOM','ABBV','MO'],
+  swing:    ['NVDA','AMD','TSLA','PLTR','META','NFLX','UBER','SHOP','COIN','ARM','SOFI','AVGO'],
+  day:      ['TSLA','NVDA','AMD','PLTR','COIN','GME','SOFI','SHOP','UBER','ARM'],
+};
+
+app.post('/api/goal', async (req, res) => {
+  const target = Math.max(1, Math.min(1000, Number(req.body.target) || 20));   // % profit wanted
+  const years  = Math.max(0.1, Math.min(30, Number(req.body.years) || 3));
+  const amount = Math.max(1, Math.min(10_000_000, Number(req.body.amount) || 500));
+  const annual = (Math.pow(1 + target / 100, 1 / years) - 1) * 100;
+
+  let ai, risk, note;
+  if (annual <= 5)       { ai = 'dividend'; risk = 'Low';       note = 'A modest goal. Steady dividend payers and broad ETFs have historically been able to reach returns like this over time.'; }
+  else if (annual <= 11) { ai = 'long';     risk = 'Medium';    note = 'Close to the stock market\'s long-run average of roughly 10% a year. Realistic if you stay patient, but some years will be negative.'; }
+  else if (annual <= 25) { ai = 'swing';    risk = 'High';      note = 'Above the market average. This needs active trading and accepting bigger swings in value.'; }
+  else                   { ai = 'day';      risk = 'Very high'; note = 'Very ambitious. Most people who try for returns this high lose money. Consider a longer time frame or a smaller target.'; }
+
+  const quotes = Object.values(await fetchQuotes(WATCH[ai]));
+  let picks;
+  if (ai === 'long' || ai === 'dividend') {
+    picks = quotes.sort((a, b) => b.belowHigh - a.belowHigh).slice(0, 3).map(q => ({
+      symbol: q.symbol, name: q.name, price: q.price,
+      reason: q.belowHigh >= 3
+        ? `${q.belowHigh}% below its 1-year high of $${q.high52}, so it\'s cheaper than it has been recently.`
+        : `Trading near its 1-year high of $${q.high52}. Strong trend, but not on sale.`,
+    }));
+  } else {
+    picks = quotes.sort((a, b) => b.change5d - a.change5d).slice(0, 3).map(q => ({
+      symbol: q.symbol, name: q.name, price: q.price,
+      reason: `${q.change5d >= 0 ? 'Up' : 'Down'} ${Math.abs(q.change5d)}% over the last 5 days (${q.change >= 0 ? '+' : ''}${q.change}% today). Strong momentum, but momentum can reverse fast.`,
+    }));
+  }
+
+  res.json({
+    target, years, amount, annual: +annual.toFixed(1), risk, note,
+    goalValue: +(amount * (1 + target / 100)).toFixed(2),
+    ai: (({ style, ...pub }) => pub)(AIS[ai]),
+    picks,
+    disclaimer: 'The stock market is unpredictable. Nothing here is guaranteed, and this is paper trading with fake money, not financial advice.',
+  });
+});
+
 // ===== AI CHAT =====
-app.post('/api/chat', requireAuth, (req, res) => {
-  const { message, portfolio, prices } = req.body;
-  if (!message) return res.status(400).json({ error: 'Missing message' });
+const anthropic = process.env.ANTHROPIC_API_KEY ? new Anthropic() : null;
 
-  const apiKey = process.env.GROQ_API_KEY;
-  if (!apiKey) return res.status(500).json({ error: 'GROQ_API_KEY not set' });
+function buildSystemPrompt(ai, portfolio, prices) {
+  const priceLines = Object.entries(prices || {}).slice(0, 60)
+    .map(([s, d]) => `${s}: $${Number(d.price).toFixed(2)} (${d.change >= 0 ? '+' : ''}${Number(d.change).toFixed(2)}% today)`).join('\n');
+  const positionLines = Object.entries(portfolio?.positions || {}).map(([s, p]) => {
+    const cur = prices?.[s]?.price || p.avgPrice;
+    return `${s} LONG: ${p.shares.toFixed(4)} sh @ $${p.avgPrice.toFixed(2)} | now $${cur.toFixed(2)} | P&L $${((cur - p.avgPrice) * p.shares).toFixed(2)}`;
+  }).join('\n') || 'None';
+  const shortLines = Object.entries(portfolio?.shorts || {}).map(([s, p]) => {
+    const cur = prices?.[s]?.price || p.entryPrice;
+    return `${s} SHORT: ${p.shares.toFixed(4)} sh @ $${p.entryPrice.toFixed(2)} | now $${cur.toFixed(2)} | P&L $${((p.entryPrice - cur) * p.shares).toFixed(2)}`;
+  }).join('\n') || 'None';
 
-  const priceLines    = Object.entries(prices || {}).map(([s,d]) => `${s}: $${d.price} (${d.change>=0?'+':''}${d.change}% today)`).join('\n');
-  const positionLines = Object.entries(portfolio?.positions || {}).length
-    ? Object.entries(portfolio.positions).map(([s,p]) => {
-        const cur = prices?.[s]?.price || p.avgPrice;
-        const pnl = (cur - p.avgPrice) * p.shares;
-        return `${s} LONG: ${p.shares.toFixed(4)} sh @ $${p.avgPrice.toFixed(2)} | now $${cur.toFixed(2)} | P&L $${pnl.toFixed(2)}`;
-      }).join('\n')
-    : 'None';
-  const shortLines = Object.entries(portfolio?.shorts || {}).length
-    ? Object.entries(portfolio.shorts).map(([s,p]) => {
-        const cur = prices?.[s]?.price || p.entryPrice;
-        const pnl = (p.entryPrice - cur) * p.shares;
-        return `${s} SHORT: ${p.shares.toFixed(4)} sh @ $${p.entryPrice.toFixed(2)} | now $${cur.toFixed(2)} | P&L $${pnl.toFixed(2)}`;
-      }).join('\n')
-    : 'None';
+  return `${ai.style}
+You work inside Nexus Flo, a paper trading website: the money is fake, so the user can learn safely.
 
-  const systemPrompt = `You are Nexus AI, expert trading coach. Paper trading — fake money, be bold.
+Current prices:
+${priceLines}
 
-Prices:\n${priceLines}
-
-Portfolio — Cash: $${(portfolio?.cash||0).toFixed(2)}
+Portfolio. Cash: $${(portfolio?.cash || 0).toFixed(2)}
 Long positions: ${positionLines}
 Short positions: ${shortLines}
 
-When asked about "worst stock" — answer based on today's % change (most negative), not price level. A $5 stock is not worse than a $500 stock just because it's cheaper.
-Max 2 sentences. Just the action and reason. No disclaimers. Use exact dollar amounts.`;
+When asked about the "worst" stock, judge by today's % change, not by price level.
+Answer in at most 3 short sentences with exact dollar amounts. Be direct. If you recommend a trade, say it is not guaranteed.`;
+}
 
+function sse(res, obj) { res.write(`data: ${JSON.stringify(obj)}\n\n`); }
+
+app.post('/api/chat', requireAuth, async (req, res) => {
+  const { message, portfolio, prices } = req.body;
+  const aiId = AIS[req.body.ai] ? req.body.ai : 'long';
+  if (!message || typeof message !== 'string') return res.status(400).json({ error: 'Missing message' });
+
+  const users = readUsers();
+  const user  = users[req.session.userId];
+  const plan  = userPlan(user);
+  if (!plan.ais.includes(aiId)) {
+    return res.status(403).json({ error: `${AIS[aiId].name} (${AIS[aiId].title}) is not in the ${plan.name} plan. Upgrade to use it.` });
+  }
+  const used = usageToday(user);
+  if (plan.dailyMessages != null && used >= plan.dailyMessages) {
+    return res.status(429).json({ error: `You've used all ${plan.dailyMessages} AI messages for today on the ${plan.name} plan. Upgrade for more.` });
+  }
+  if (!anthropic && !process.env.GROQ_API_KEY) {
+    return res.status(503).json({ error: 'The AI is not switched on yet. The site owner needs to add an ANTHROPIC_API_KEY.' });
+  }
+
+  user.usage = { date: today(), count: used + 1 };
+  writeUsers(users);
+
+  const system = buildSystemPrompt(AIS[aiId], portfolio, prices);
+  const text   = message.slice(0, 1000);
+
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+
+  if (anthropic) {
+    try {
+      const stream = anthropic.beta.messages.stream({
+        model: 'claude-opus-5-5',
+        max_tokens: 2000,
+        output_config: { effort: 'low' },
+        betas: ['server-side-fallback-2026-07-01'],
+        fallbacks: 'default',
+        system,
+        messages: [{ role: 'user', content: text }],
+      });
+      for await (const event of stream) {
+        if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') sse(res, { text: event.delta.text });
+      }
+      const final = await stream.finalMessage();
+      if (final.stop_reason === 'refusal') sse(res, { text: 'Sorry, I can\'t help with that one.' });
+    } catch (err) {
+      console.error('Claude error:', err?.status, err?.message);
+      sse(res, { text: 'The AI is having trouble right now. Please try again in a minute.' });
+    }
+    res.write('data: [DONE]\n\n');
+    return res.end();
+  }
+
+  // Fallback: Groq (only used when no ANTHROPIC_API_KEY is set)
   const body = JSON.stringify({
     model: 'llama-3.3-70b-versatile',
-    messages: [{ role:'system', content:systemPrompt }, { role:'user', content:message }],
-    stream: true, max_tokens: 120,
+    messages: [{ role: 'system', content: system }, { role: 'user', content: text }],
+    stream: true, max_tokens: 200,
   });
-
-  res.setHeader('Content-Type','text/event-stream');
-  res.setHeader('Cache-Control','no-cache');
-  res.setHeader('Connection','keep-alive');
-
   const groqReq = https.request({
     hostname: 'api.groq.com', path: '/openai/v1/chat/completions', method: 'POST',
-    headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) }
+    headers: { 'Authorization': `Bearer ${process.env.GROQ_API_KEY}`, 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) }
   }, (groqRes) => {
     groqRes.on('data', (chunk) => {
       for (const line of chunk.toString().split('\n')) {
         if (!line.startsWith('data: ')) continue;
         const p = line.slice(6).trim();
-        if (p === '[DONE]') { res.write('data: [DONE]\n\n'); return; }
-        try { const text = JSON.parse(p).choices?.[0]?.delta?.content; if (text) res.write(`data: ${JSON.stringify({text})}\n\n`); } catch {}
+        if (p === '[DONE]') continue;
+        try { const t = JSON.parse(p).choices?.[0]?.delta?.content; if (t) sse(res, { text: t }); } catch {}
       }
     });
     groqRes.on('end', () => { res.write('data: [DONE]\n\n'); res.end(); });
   });
-  groqReq.on('error', () => { if (!res.headersSent) res.status(500).end(); else res.end(); });
+  groqReq.on('error', () => { res.write('data: [DONE]\n\n'); res.end(); });
   groqReq.write(body); groqReq.end();
 });
 
@@ -201,4 +488,4 @@ Max 2 sentences. Just the action and reason. No disclaimers. Use exact dollar am
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'views', 'index.html')));
 app.get('/trade', requireAuth, (req, res) => res.sendFile(path.join(__dirname, 'views', 'trade.html')));
 
-app.listen(PORT, () => console.log(`Nexus server running at http://localhost:${PORT}`));
+app.listen(PORT, () => console.log(`Nexus Flo running at http://localhost:${PORT}`));

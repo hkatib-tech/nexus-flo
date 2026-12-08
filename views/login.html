@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Nexus — Sign In</title>
+  <title>Nexus Flo — Sign In</title>
   <link rel="stylesheet" href="/css/style.css" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -70,7 +70,7 @@
   <div class="auth-card">
     <div class="auth-logo">
       <div class="auth-logo-mark">N</div>
-      <span class="auth-logo-text">Nexus</span>
+      <span class="auth-logo-text">Nexus Flo</span>
     </div>
 
     <div class="auth-tabs">
@@ -128,6 +128,10 @@
       signupForm.style.display = 'flex'; loginForm.style.display = 'none'; clearError();
     });
 
+    // Coming from a pricing button: open "Sign Up" with that plan selected
+    const chosenPlan = new URLSearchParams(location.search).get('plan');
+    if (chosenPlan) tabSignup.click();
+
     loginForm.addEventListener('submit', async (e) => {
       e.preventDefault(); clearError();
       const btn = document.getElementById('loginBtn');
@@ -144,7 +148,7 @@
       const btn = document.getElementById('signupBtn');
       btn.disabled = true; btn.textContent = 'Creating account…';
       const res  = await fetch('/auth/signup', { method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({ username: document.getElementById('signupUser').value, password: document.getElementById('signupPass').value }) });
+        body: JSON.stringify({ username: document.getElementById('signupUser').value, password: document.getElementById('signupPass').value, plan: chosenPlan }) });
       const data = await res.json();
       if (data.ok) { window.location.href = '/trade'; }
       else { showError(data.error); btn.disabled = false; btn.textContent = 'Create Account & Start Trading'; }

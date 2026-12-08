@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Nexus — Trade</title>
+  <title>Nexus Flo — Trade</title>
   <link rel="stylesheet" href="/css/style.css" />
   <link rel="stylesheet" href="/css/trade.css" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -16,7 +16,7 @@
     <div class="nav-inner">
       <a href="/" class="logo">
         <span class="logo-mark">N</span>
-        <span class="logo-text">Nexus</span>
+        <span class="logo-text">Nexus Flo</span>
       </a>
       <div class="trade-nav-center">
         <div class="paper-badge">
@@ -29,6 +29,8 @@
           <span class="cash-label">Cash</span>
           <span class="cash-value" id="cashDisplay">$10,000.00</span>
         </div>
+        <button class="plan-pill" id="planPill" title="Change plan">Starter</button>
+        <button class="btn btn-ghost" id="goalBtn">🎯 Goal Planner</button>
         <div class="user-pill" id="userPill">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
           <span id="userDisplayName">—</span>
@@ -86,10 +88,17 @@
             <span class="live-dot"><span class="badge-dot"></span>Live prices</span>
           </div>
 
+          <div class="trade-search">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="text" id="tradeSearch" placeholder="Search every US stock: letter, ticker or company" autocomplete="off" />
+          </div>
+          <div class="search-results" id="searchResults" style="display:none"></div>
+
           <div class="filter-tabs">
             <button class="filter-tab active" data-filter="all">All</button>
             <button class="filter-tab" data-filter="day">📈 Day Trade</button>
             <button class="filter-tab" data-filter="long">🏦 Long Term</button>
+            <button class="filter-tab" data-filter="mine">⭐ Added</button>
           </div>
 
           <div class="stock-list" id="stockList">
@@ -183,17 +192,18 @@
   <div class="ai-chat-panel" id="chatPanel">
     <div class="ai-chat-header">
       <div class="ai-chat-title">
-        <div class="ai-avatar">N</div>
+        <div class="ai-avatar" id="aiAvatar">🏦</div>
         <div>
-          <div class="ai-name">Nexus AI</div>
-          <div class="ai-status"><span class="badge-dot"></span>Online</div>
+          <div class="ai-name" id="aiName">Atlas · Long-Term Investor</div>
+          <div class="ai-status" id="aiUsage"><span class="badge-dot"></span>Online</div>
         </div>
       </div>
       <button class="ai-close-btn" id="chatClose">✕</button>
     </div>
+    <div class="ai-picker" id="aiPicker"></div>
     <div class="ai-messages" id="aiMessages">
       <div class="ai-msg ai-msg--bot">
-        <div class="ai-bubble">Hey! I'm Nexus AI — your trading coach. Tap a question below to get started.</div>
+        <div class="ai-bubble" id="aiWelcome">Hi! Pick an AI above, then type a question or tap one below.</div>
       </div>
       <div class="ai-suggestions" id="aiSuggestions">
         <button class="ai-chip">Analyse my portfolio</button>
@@ -210,13 +220,44 @@
         <button class="ai-chip">How do I read % change?</button>
       </div>
     </div>
-    <input type="hidden" id="aiInput" />
-    <div style="display:none"><button id="aiSend"></button></div>
+    <div class="ai-input-row ai-input-row--on">
+      <input type="text" id="aiInput" placeholder="Ask anything about trading…" maxlength="1000" />
+      <button class="ai-send-btn" id="aiSend" title="Send">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- GOAL PLANNER MODAL -->
+  <div class="modal" id="goalModal">
+    <div class="modal-box">
+      <button class="ai-close-btn modal-close" data-close="goalModal">✕</button>
+      <h2>🎯 Goal Planner</h2>
+      <p class="goal-muted">Tell Nexus Flo what you want. It picks the right AI and can invest for you with paper money.</p>
+      <form class="goal-form" id="goalForm">
+        <label>Profit <span class="goal-input"><input type="number" id="goalTarget" value="20" min="1" max="1000" />%</span></label>
+        <label>in <span class="goal-input"><input type="number" id="goalYears" value="3" min="0.1" max="30" step="0.5" />years</span></label>
+        <label>with <span class="goal-input">$<input type="number" id="goalAmount" value="500" min="1" /></span></label>
+        <button class="btn btn-primary" type="submit">Find my AI</button>
+      </form>
+      <div class="goal-result" id="goalResult"></div>
+    </div>
+  </div>
+
+  <!-- PLAN MODAL -->
+  <div class="modal" id="planModal">
+    <div class="modal-box">
+      <button class="ai-close-btn modal-close" data-close="planModal">✕</button>
+      <h2>Your plan</h2>
+      <p class="goal-muted">Payments aren't switched on yet, so every plan is free during the beta.</p>
+      <div class="plan-options" id="planOptions"></div>
+    </div>
   </div>
 
   <!-- TOAST -->
   <div class="toast" id="toast"></div>
 
+  <script src="/js/goal.js"></script>
   <script src="/js/trade.js"></script>
 </body>
 </html>

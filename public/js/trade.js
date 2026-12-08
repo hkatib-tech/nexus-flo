@@ -47,8 +47,8 @@ if (!state.shorts) state.shorts = {};
 
 // ===== TOTALS =====
 function getTotalValue() {
-  const longVal  = Object.entries(state.positions).reduce((s,[sym,p]) => s + p.shares * priceMap[sym], 0);
-  const shortPnl = Object.entries(state.shorts).reduce((s,[sym,p]) => s + (p.entryPrice - priceMap[sym]) * p.shares, 0);
+  const longVal  = Object.entries(state.positions).reduce((s,[sym,p]) => s + p.shares * (priceMap[sym] || p.avgPrice), 0);
+  const shortPnl = Object.entries(state.shorts).reduce((s,[sym,p]) => s + (p.entryPrice - (priceMap[sym] || p.entryPrice)) * p.shares, 0);
   return state.cash + longVal + shortPnl;
 }
 
@@ -104,20 +104,21 @@ document.querySelectorAll('.filter-tab').forEach(btn => {
 // ===== RENDER STOCKS =====
 function buildSparkline(points, isUp) {
   const color = isUp ? '#22c55e' : '#ef4444';
-  const pts = points.map((y,i) => `${i*10},${y}`).join(' ');
+  const n = Math.max(points.length - 1, 1);
+  const pts = points.map((y,i) => `${(i/n*80).toFixed(1)},${y}`).join(' ');
   return `<svg viewBox="0 0 80 30" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2"/></svg>`;
 }
 
 function renderStocks() {
   const list = document.getElementById('stockList');
-  const visible = STOCKS.filter(s => activeFilter === 'all' || s.type === activeFilter);
+  const visible = STOCKS.filter(s => activeFilter === 'all' || s.type === activeFilter || (activeFilter === 'mine' && s.added));
 
   list.innerHTML = visible.map(s => {
     const price = priceMap[s.sym], change = changeMap[s.sym], isUp = change >= 0;
     const hasLong  = !!state.positions[s.sym];
     const hasShort = !!state.shorts?.[s.sym];
     const isSelected = selected?.sym === s.sym;
-    const typeLabel = s.type === 'day' ? '📈 Day' : '🏦 Long';
+    const typeLabel = s.type === 'day' ? '📈 Day' : s.added ? '⭐ Added' : '🏦 Long';
     return `
       <div class="stock-card ${isSelected ? 'selected' : ''}" data-sym="${s.sym}">
         <div class="stock-logo" style="background:${s.color}">${s.sym.slice(0,2)}</div>
@@ -129,7 +130,7 @@ function renderStocks() {
             ${hasLong  ? '<span class="stock-owned">Long</span>'  : ''}
             ${hasShort ? '<span class="stock-shorted">Short</span>' : ''}
           </div>
-          <span class="stock-name">${s.name}</span>
+          <span class="stock-name">${escapeHtml(s.name)}</span>
         </div>
         <div class="stock-signal ${s.signal}">${s.signal.toUpperCase()}</div>
         <div class="stock-chart">${buildSparkline(s.points, isUp)}</div>
@@ -148,6 +149,7 @@ function renderStocks() {
 // ===== SELECT =====
 function selectStock(sym) {
   selected = STOCKS.find(s => s.sym === sym);
+  if (!selected) return;
   renderStocks();
   document.getElementById('panelEmpty').style.display = 'none';
   document.getElementById('panelForm').style.display  = 'block';
@@ -235,11 +237,7 @@ document.getElementById('executeBtn').addEventListener('click', () => {
 
   if (activeTab === 'buy') {
     if (amount > state.cash) { showMsg('Not enough cash.', 'error'); return; }
-    state.cash -= amount;
-    if (!state.positions[selected.sym]) state.positions[selected.sym] = { shares:0, avgPrice:0, invested:0 };
-    const pos = state.positions[selected.sym];
-    pos.invested += amount; pos.shares += shares;
-    pos.avgPrice  = pos.invested / pos.shares;
+    buyStock(selected.sym, amount);
     showToast(`Bought ${shares.toFixed(4)} ${selected.sym} @ $${price.toFixed(2)}`, 'success');
 
   } else if (activeTab === 'short') {
@@ -281,6 +279,16 @@ document.getElementById('executeBtn').addEventListener('click', () => {
   updateCashDisplay();
   renderStocks();
 });
+
+function buyStock(sym, amount) {
+  const price = priceMap[sym], shares = amount / price;
+  state.cash -= amount;
+  if (!state.positions[sym]) state.positions[sym] = { shares:0, avgPrice:0, invested:0 };
+  const pos = state.positions[sym];
+  pos.invested += amount; pos.shares += shares;
+  pos.avgPrice  = pos.invested / pos.shares;
+  return shares;
+}
 
 function showMsg(msg, type) {
   const el = document.getElementById('orderMsg');
@@ -392,18 +400,51 @@ function updateCashDisplay() {
 }
 
 // ===== REAL PRICES =====
+function sparkToPoints(spark) {
+  if (!spark || spark.length < 2) return null;
+  const min = Math.min(...spark), max = Math.max(...spark), span = (max - min) || 1;
+  return spark.map(p => +(28 - (p - min) / span * 26).toFixed(1));
+}
+function signalFor(q) {
+  if (q.belowHigh >= 15 && q.change > -3) return 'buy';
+  if (q.change <= -3) return 'sell';
+  return 'hold';
+}
+function applyQuote(s, q) {
+  priceMap[s.sym] = q.price; changeMap[s.sym] = q.change; s._realPrice = q.price;
+  const pts = sparkToPoints(q.spark); if (pts) s.points = pts;
+  if (s.added) s.signal = signalFor(q);
+}
+function colorFor(sym) {
+  const palette = ['#6366f1','#22c55e','#f59e0b','#ec4899','#14b8a6','#3b82f6','#f97316','#8b5cf6'];
+  let h = 0; for (const c of sym) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return palette[h % palette.length];
+}
+// Add any stock (from search, goal picks, or an old position) to the list
+function addStock(sym, name, q) {
+  let s = STOCKS.find(x => x.sym === sym);
+  if (!s) {
+    s = { sym, name: name || sym, type: 'long', sector: '', color: colorFor(sym), price: q?.price || 0, change: q?.change || 0,
+          signal: 'hold', points: [15,15,15,15,15,15,15,15,15], added: true };
+    STOCKS.push(s);
+    priceMap[sym] = s.price; changeMap[sym] = s.change;
+  }
+  if (q) applyQuote(s, q);
+  return s;
+}
+
 async function fetchRealPrices() {
   try {
-    const data = await (await fetch('/api/prices')).json();
-    STOCKS.forEach(s => {
-      if (data[s.sym]) { priceMap[s.sym] = data[s.sym].price; changeMap[s.sym] = data[s.sym].change; s._realPrice = data[s.sym].price; }
-    });
+    const syms = [...new Set([...STOCKS.map(s => s.sym), ...Object.keys(state.positions), ...Object.keys(state.shorts || {})])];
+    const data = await (await fetch('/api/quotes?symbols=' + syms.join(','))).json();
+    syms.forEach(sym => { if (data[sym]) addStock(sym, data[sym].name, data[sym]); });
     renderStocks(); updatePanelPrice(); renderPortfolio();
   } catch {}
 }
 
 function tickPrices() {
   STOCKS.forEach(s => {
+    if (!priceMap[s.sym]) return;
     const old  = priceMap[s.sym];
     const vol  = s.type === 'day' ? 0.0012 : 0.0005;
     const next = Math.max(old * (1 + (Math.random()-0.5)*vol), 1);
@@ -460,7 +501,7 @@ async function sendAiMessage() {
   aiInput.value = '';
   const um = document.createElement('div');
   um.className = 'ai-msg ai-msg--user';
-  um.innerHTML = `<div class="ai-bubble">${text}</div>`;
+  um.innerHTML = `<div class="ai-bubble">${escapeHtml(text)}</div>`;
   aiMessages.appendChild(um);
   aiMessages.scrollTop = aiMessages.scrollHeight;
   aiTyping = true; aiSend.disabled = true;
@@ -475,10 +516,17 @@ async function sendAiMessage() {
     const res = await fetch('/api/chat', {
       method: 'POST', headers: {'Content-Type':'application/json'},
       body: JSON.stringify({
-        message: text, portfolio: state,
-        prices: Object.fromEntries(STOCKS.map(s=>[s.sym,{price:priceMap[s.sym],change:changeMap[s.sym]}]))
+        message: text, ai: currentAi, portfolio: state,
+        prices: Object.fromEntries(STOCKS.filter(s=>priceMap[s.sym]).map(s=>[s.sym,{price:priceMap[s.sym],change:changeMap[s.sym]}]))
       })
     });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      cursor.remove(); bubble.textContent = err.error || 'Something went wrong.';
+      aiTyping = false; aiSend.disabled = false;
+      return;
+    }
+    if (me) { me.messagesUsedToday++; renderAiHeader(); }
     const reader = res.body.getReader(); const decoder = new TextDecoder(); let botText = '';
     while (true) {
       const {done,value} = await reader.read(); if (done) break;
@@ -502,13 +550,133 @@ document.querySelectorAll('.ai-chip').forEach(chip => {
   });
 });
 
+// ===== PLANS & THE FIVE AIs =====
+let me = null, config = null, currentAi = 'long';
+
+function renderAiHeader() {
+  const ai = config.ais.find(a => a.id === currentAi);
+  document.getElementById('aiAvatar').textContent = ai.emoji;
+  document.getElementById('aiName').textContent = `${ai.name} · ${ai.title}`;
+  const lim = me.plan.dailyMessages;
+  document.getElementById('aiUsage').innerHTML = `<span class="badge-dot"></span>${lim == null ? 'Unlimited messages' : `${Math.max(lim - me.messagesUsedToday, 0)} of ${lim} messages left today`}`;
+  document.getElementById('planPill').textContent = me.plan.name;
+}
+
+function renderAiPicker() {
+  document.getElementById('aiPicker').innerHTML = config.ais.map(ai => {
+    const locked = !me.plan.ais.includes(ai.id);
+    return `<button class="ai-pick ${ai.id === currentAi ? 'active' : ''} ${locked ? 'locked' : ''}" data-ai="${ai.id}" title="${escapeHtml(ai.title)}${locked ? ' (upgrade to unlock)' : ''}">
+      <span>${ai.emoji}</span>${escapeHtml(ai.name)}${locked ? ' 🔒' : ''}</button>`;
+  }).join('');
+  document.querySelectorAll('.ai-pick').forEach(b => b.addEventListener('click', () => {
+    if (b.classList.contains('locked')) { openPlanModal(); return; }
+    currentAi = b.dataset.ai; renderAiPicker(); renderAiHeader();
+  }));
+}
+
+function openModal(id)  { document.getElementById(id).classList.add('open'); }
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+document.querySelectorAll('.modal-close').forEach(b => b.addEventListener('click', () => closeModal(b.dataset.close)));
+document.querySelectorAll('.modal').forEach(m => m.addEventListener('click', e => { if (e.target === m) closeModal(m.id); }));
+
+function openPlanModal() {
+  document.getElementById('planOptions').innerHTML = ['starter','normal','pro','team'].map(id => {
+    const p = config.plans[id];
+    const aiNames = p.ais.map(a => config.ais.find(x => x.id === a).name).join(', ');
+    return `<div class="plan-option ${me.plan.id === id ? 'current' : ''}">
+      <div class="plan-option-head"><strong>${p.name}</strong><span>$${p.price}/mo</span></div>
+      <div class="goal-muted">${p.ais.length} AI${p.ais.length > 1 ? 's' : ''}: ${aiNames}</div>
+      <div class="goal-muted">${p.dailyMessages == null ? 'Unlimited' : p.dailyMessages} AI messages a day${p.autopilot ? ' · AI invests for you' : ''}</div>
+      ${me.plan.id === id ? '<span class="plan-current">Current plan</span>' : `<button class="btn btn-outline btn-full" data-plan="${id}">Switch to ${p.name}</button>`}
+    </div>`;
+  }).join('');
+  document.querySelectorAll('[data-plan]').forEach(b => b.addEventListener('click', async () => {
+    const r = await (await fetch('/api/plan', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ plan: b.dataset.plan }) })).json();
+    if (r.ok) {
+      me.plan = r.plan;
+      if (!me.plan.ais.includes(currentAi)) currentAi = 'long';
+      renderAiPicker(); renderAiHeader(); openPlanModal();
+      showToast(`You're now on ${r.plan.name}`, 'success');
+    }
+  }));
+  openModal('planModal');
+}
+document.getElementById('planPill').addEventListener('click', openPlanModal);
+
+// ===== GOAL PLANNER =====
+let lastGoal = null;
+document.getElementById('goalBtn').addEventListener('click', () => openModal('goalModal'));
+document.getElementById('goalForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const out = document.getElementById('goalResult');
+  out.innerHTML = '<p class="goal-muted">Thinking…</p>';
+  const amount = +document.getElementById('goalAmount').value;
+  lastGoal = await runGoal(+document.getElementById('goalTarget').value, +document.getElementById('goalYears').value, amount);
+  const g = lastGoal, canAuto = me.plan.autopilot, hasAi = me.plan.ais.includes(g.ai.id);
+  let actions;
+  if (!g.picks.length) actions = '';
+  else if (!canAuto) actions = `<p class="goal-muted">Want ${escapeHtml(g.ai.name)} to place these trades for you? That comes with the Normal plan and up.</p><button class="btn btn-outline" id="goalUpgrade">See plans</button>`;
+  else if (amount > state.cash) actions = `<p class="goal-muted">You only have $${state.cash.toFixed(2)} in cash. Lower the amount to let the AI invest.</p>`;
+  else actions = `<button class="btn btn-primary" id="goalInvest">Let ${escapeHtml(g.ai.name)} invest $${amount.toLocaleString()} for me</button>
+                  <p class="goal-muted" style="margin-top:6px">Splits it evenly across the ${g.picks.length} picks, with paper money.</p>`;
+  renderGoal(out, g, { actions });
+  if (hasAi) { currentAi = g.ai.id; renderAiPicker(); renderAiHeader(); }
+  document.getElementById('goalUpgrade')?.addEventListener('click', () => { closeModal('goalModal'); openPlanModal(); });
+  document.getElementById('goalInvest')?.addEventListener('click', () => autoInvest(g));
+});
+
+function autoInvest(g) {
+  if (g.amount > state.cash) { showToast('Not enough cash', 'error'); return; }
+  const each = g.amount / g.picks.length;
+  g.picks.forEach(p => {
+    const s = addStock(p.symbol, p.name, null);
+    if (!priceMap[p.symbol]) { priceMap[p.symbol] = p.price; changeMap[p.symbol] = 0; s._realPrice = p.price; }
+    buyStock(p.symbol, each);
+  });
+  saveState(); renderPortfolio(); updateCashDisplay(); renderStocks(); fetchRealPrices();
+  closeModal('goalModal');
+  showToast(`${g.ai.name} invested $${g.amount.toLocaleString()} in ${g.picks.map(p => p.symbol).join(', ')}`, 'success');
+}
+
+// ===== SEARCH EVERY STOCK =====
+const tradeSearch   = document.getElementById('tradeSearch');
+const searchResults = document.getElementById('searchResults');
+let tsTimer, tsSeq = 0;
+tradeSearch.addEventListener('input', () => {
+  clearTimeout(tsTimer);
+  if (!tradeSearch.value.trim()) { searchResults.style.display = 'none'; return; }
+  tsTimer = setTimeout(async () => {
+    const seq = ++tsSeq;
+    const data = await (await fetch(`/api/search?q=${encodeURIComponent(tradeSearch.value)}&limit=10`)).json();
+    if (seq !== tsSeq) return;
+    searchResults.style.display = 'block';
+    searchResults.innerHTML = `<div class="search-head">${data.total.toLocaleString()} matches</div>` + (data.results.map(r => {
+      const q = r.quote, up = q && q.change >= 0;
+      return `<div class="search-row ${q ? '' : 'disabled'}" data-sym="${escapeHtml(r.symbol)}" data-name="${escapeHtml(r.name || '')}">
+        <div><strong>${escapeHtml(r.symbol)}</strong> <span class="goal-muted">${escapeHtml(r.name || '')}</span></div>
+        <div>${q ? `$${q.price.toFixed(2)} <span class="stock-change ${up ? 'up' : 'down'}">${up ? '+' : ''}${q.change.toFixed(2)}%</span>` : '<span class="goal-muted">no price</span>'}</div>
+      </div>`;
+    }).join('') || '<div class="search-head">No matches</div>');
+    searchResults.querySelectorAll('.search-row:not(.disabled)').forEach(row => row.addEventListener('click', () => {
+      const r = data.results.find(x => x.symbol === row.dataset.sym);
+      addStock(r.symbol, r.name, r.quote);
+      tradeSearch.value = ''; searchResults.style.display = 'none';
+      selectStock(r.symbol);
+      document.getElementById('tradePanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }));
+  }, 250);
+});
+
 // ===== USER / LOGOUT =====
 async function initUser() {
   try {
     const res  = await fetch('/api/me');
     if (res.status === 401) { window.location.href = '/login'; return; }
-    const data = await res.json();
-    document.getElementById('userDisplayName').textContent = data.username;
+    me = await res.json();
+    config = await (await fetch('/api/config')).json();
+    if (!me.plan.ais.includes(currentAi)) currentAi = me.plan.ais[0];
+    document.getElementById('userDisplayName').textContent = me.username;
+    renderAiPicker(); renderAiHeader();
   } catch {}
 }
 
@@ -526,9 +694,18 @@ async function init() {
     state.positions = saved.positions ?? {};
     state.shorts    = saved.shorts    ?? {};
   }
+  // Positions in stocks outside the default list (from search or the AI)
+  Object.entries(state.positions).forEach(([sym, p]) => { if (!priceMap[sym]) { addStock(sym, sym, null); priceMap[sym] = p.avgPrice; changeMap[sym] = 0; } });
+  Object.entries(state.shorts).forEach(([sym, p]) => { if (!priceMap[sym]) { addStock(sym, sym, null); priceMap[sym] = p.entryPrice; changeMap[sym] = 0; } });
   renderStocks(); renderPortfolio(); updateCashDisplay(); initSafeLock();
   fetchRealPrices();
   setInterval(fetchRealPrices, 30000);
   setInterval(tickPrices, 2000);
+  // Opened from the home page market list: /trade?symbol=XYZ
+  const wanted = new URLSearchParams(location.search).get('symbol');
+  if (wanted) {
+    const q = (await (await fetch('/api/quotes?symbols=' + encodeURIComponent(wanted))).json())[wanted.toUpperCase()];
+    if (q) { addStock(q.symbol, q.name, q); renderStocks(); selectStock(q.symbol); }
+  }
 }
 init();
