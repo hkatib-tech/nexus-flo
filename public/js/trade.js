@@ -649,6 +649,12 @@ function autoInvest(g) {
 }
 
 // ===== SEARCH EVERY STOCK =====
+fetch('/api/universe').then(r => r.json()).then(d => {
+  if (!d.universe) return;
+  const nice = d.universe.toLocaleString();
+  const lc = document.getElementById('liveCount'); if (lc) lc.textContent = nice;
+  document.getElementById('tradeSearch').placeholder = `Search ${nice} stocks worldwide`;
+}).catch(() => {});
 const tradeSearch   = document.getElementById('tradeSearch');
 const searchResults = document.getElementById('searchResults');
 let tsTimer, tsSeq = 0;

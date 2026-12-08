@@ -728,3 +728,5 @@ ul { list-style: none; }
   .ticker-row .sparkline { display: none; }
 }
 section[id], #markets { scroll-margin-top: 80px; }
+
+.live-count { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }

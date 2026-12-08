@@ -36,7 +36,7 @@ function sparkline(points, up) {
 }
 
 function renderMarket(data) {
-  marketCount.textContent = `${data.total.toLocaleString()} match${data.total === 1 ? '' : 'es'} · ${data.universe.toLocaleString()} stocks`;
+  marketCount.textContent = `${data.total.toLocaleString()} match${data.total === 1 ? "" : "es"}`;
   if (!data.results.length) { marketList.innerHTML = '<div class="market-empty">No stocks match that search.</div>'; return; }
   marketList.innerHTML = data.results.map(r => {
     const q = r.quote;
@@ -63,6 +63,13 @@ function renderMarket(data) {
   }).join('');
 }
 
+function showExactCount(n) {
+  if (!n) return;
+  const nice = n.toLocaleString();
+  const lc = document.getElementById('liveCount'); if (lc) lc.textContent = nice;
+  searchInput.placeholder = `Search ${nice} stocks worldwide: a letter, ticker or company name`;
+}
+
 let searchTimer, searchSeq = 0;
 async function doSearch() {
   const seq = ++searchSeq;
@@ -71,8 +78,9 @@ async function doSearch() {
     const data = await (await fetch(`/api/search?q=${encodeURIComponent(searchInput.value)}&limit=8`)).json();
     if (seq !== searchSeq) return;
     renderMarket(data);
+    showExactCount(data.universe);
     const u = document.getElementById('statUniverse');
-    if (u && data.universe > 1000) u.innerHTML = `${(Math.floor(data.universe / 1000) * 1000).toLocaleString()}<span>+</span>`;
+    if (u && data.universe > 1000) u.textContent = data.universe.toLocaleString();
   } catch { marketList.innerHTML = '<div class="market-empty">Could not load prices. Try again soon.</div>'; }
   marketList.classList.remove('loading');
 }

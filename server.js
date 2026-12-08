@@ -350,6 +350,8 @@ app.get('/api/quotes', async (req, res) => {
   res.json(await fetchQuotes(symbols));
 });
 
+app.get('/api/universe', (req, res) => res.json({ universe: UNIVERSE.length }));
+
 app.get('/api/search', async (req, res) => {
   const q     = String(req.query.q || '').slice(0, 40);
   const limit = Math.min(parseInt(req.query.limit) || 12, 25);
