@@ -1,3 +1,11 @@
+// If the sign-in has ended (for example after the server restarted), go back to the login page
+const _fetch = window.fetch.bind(window);
+window.fetch = async (...args) => {
+  const res = await _fetch(...args);
+  if (res.status === 401) { window.location.href = '/login?expired=1'; throw new Error('signed out'); }
+  return res;
+};
+
 // ===== STOCKS =====
 const STOCKS = [
   // DAY TRADE
@@ -591,8 +599,10 @@ function openPlanModal() {
     </div>`;
   }).join('');
   document.querySelectorAll('[data-plan]').forEach(b => b.addEventListener('click', async () => {
-    const r = await (await fetch('/api/plan', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ plan: b.dataset.plan }) })).json();
-    if (r.ok) {
+    let r = {};
+    try { r = await (await fetch('/api/plan', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ plan: b.dataset.plan }) })).json(); } catch {}
+    if (!r.ok) { showToast(r.error || 'Could not change plan. Please try again.', 'error'); return; }
+    {
       me.plan = r.plan;
       if (!me.plan.ais.includes(currentAi)) currentAi = 'long';
       renderAiPicker(); renderAiHeader(); openPlanModal();

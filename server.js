@@ -3,15 +3,14 @@ const express  = require('express');
 const path     = require('path');
 const https    = require('https');
 const fs       = require('fs');
-const session  = require('express-session');
+const cookieSession = require('cookie-session');
+const store    = require('./store');
 const bcrypt   = require('bcryptjs');
 const AnthropicSDK = require('@anthropic-ai/sdk');
 const Anthropic    = AnthropicSDK.default || AnthropicSDK;
 
 const app  = express();
 const PORT = process.env.PORT || 3001;
-const DATA_DIR = path.join(__dirname, 'data');
-if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
 
 // ===== THE FIVE AIs =====
 const AIS = {
@@ -51,22 +50,8 @@ const PLANS = {
   team:    { id: 'team',    name: 'Team',    price: 200, ais: Object.keys(AIS),              dailyMessages: null, autopilot: true, members: 10 },
 };
 
-// ===== USERS & PORTFOLIOS =====
-const USERS_FILE = path.join(DATA_DIR, 'users.json');
-function readUsers() {
-  try { return JSON.parse(fs.readFileSync(USERS_FILE, 'utf8')); } catch { return {}; }
-}
-function writeUsers(users) { fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2)); }
-function getPortfolioPath(userId) {
-  return path.join(DATA_DIR, `portfolio_${userId.replace(/[^a-z0-9._-]/gi, '_')}.json`);
-}
-function readPortfolio(userId) {
-  try { return JSON.parse(fs.readFileSync(getPortfolioPath(userId), 'utf8')); }
-  catch { return { cash: 10000, positions: {}, shorts: {} }; }
-}
-function writePortfolio(userId, portfolio) {
-  fs.writeFileSync(getPortfolioPath(userId), JSON.stringify(portfolio));
-}
+// ===== USERS & PORTFOLIOS (see store.js) =====
+const NEW_PORTFOLIO = () => ({ cash: 10000, positions: {}, shorts: {} });
 function userPlan(user) { return PLANS[user?.plan] || PLANS.starter; }
 function today() { return new Date().toISOString().slice(0, 10); }
 function usageToday(user) { return user?.usage?.date === today() ? user.usage.count : 0; }
@@ -75,23 +60,30 @@ function usageToday(user) { return user?.usage?.date === today() ? user.usage.co
 app.use(express.json({ limit: '200kb' }));
 app.use(express.urlencoded({ extended: true }));
 app.set('trust proxy', 1);
-app.use(session({
-  secret: process.env.SESSION_SECRET || 'nexus-secret',
-  resave: false,
-  saveUninitialized: false,
-  cookie: { maxAge: 7 * 24 * 60 * 60 * 1000 }
+// Sign-in is kept in a signed cookie, so restarting the server doesn't sign anyone out.
+app.use(cookieSession({
+  name: 'nexus_session',
+  keys: [process.env.SESSION_SECRET || 'nexus-secret'],
+  maxAge: 30 * 24 * 60 * 60 * 1000,
+  sameSite: 'lax',
+  httpOnly: true,
 }));
 app.use(express.static(path.join(__dirname, 'public')));
 
-function requireAuth(req, res, next) {
-  if (req.session.userId) return next();
-  if (req.path.startsWith('/api/')) return res.status(401).json({ error: 'Not logged in' });
-  res.redirect('/login');
+// Signed in AND the account still exists (it can vanish if the data was wiped)
+async function requireAuth(req, res, next) {
+  try {
+    const user = req.session?.userId ? await store.getUser(req.session.userId) : null;
+    if (user) { req.user = user; return next(); }
+    req.session = null;
+    if (req.path.startsWith('/api/')) return res.status(401).json({ error: 'Your session ended. Please sign in again.', relogin: true });
+    res.redirect('/login?expired=1');
+  } catch (e) { next(e); }
 }
 
 // ===== AUTH ROUTES =====
 app.get('/login', (req, res) => {
-  if (req.session.userId) return res.redirect('/trade');
+  if (req.session?.userId) return res.redirect('/trade');
   res.sendFile(path.join(__dirname, 'views', 'login.html'));
 });
 
@@ -101,13 +93,12 @@ app.post('/auth/signup', async (req, res) => {
   if (username.length < 3) return res.json({ error: 'Username must be at least 3 characters.' });
   if (password.length < 6) return res.json({ error: 'Password must be at least 6 characters.' });
 
-  const users = readUsers();
-  const key   = username.toLowerCase();
-  if (users[key]) return res.json({ error: 'Username already taken.' });
+  if (!/^[A-Za-z0-9._-]+$/.test(username)) return res.json({ error: 'Username can only use letters, numbers, dots, dashes and underscores.' });
+  const key = username.toLowerCase();
+  if (await store.getUser(key)) return res.json({ error: 'Username already taken.' });
 
   const hash = await bcrypt.hash(password, 10);
-  users[key] = { id: key, username, hash, plan: PLANS[plan] ? plan : 'starter', createdAt: new Date().toISOString() };
-  writeUsers(users);
+  await store.saveUser({ id: key, username, hash, plan: PLANS[plan] ? plan : 'starter', createdAt: new Date().toISOString() });
 
   req.session.userId   = key;
   req.session.username = username;
@@ -116,10 +107,9 @@ app.post('/auth/signup', async (req, res) => {
 
 app.post('/auth/login', async (req, res) => {
   const { username, password } = req.body;
-  const users = readUsers();
-  const key   = username?.toLowerCase();
-  const user  = users[key];
-  if (!user || !password) return res.json({ error: 'Invalid username or password.' });
+  const key  = String(username || '').toLowerCase();
+  const user = key && password ? await store.getUser(key) : null;
+  if (!user) return res.json({ error: 'Invalid username or password.' });
 
   const match = await bcrypt.compare(password, user.hash);
   if (!match) return res.json({ error: 'Invalid username or password.' });
@@ -130,16 +120,14 @@ app.post('/auth/login', async (req, res) => {
 });
 
 app.post('/auth/logout', (req, res) => {
-  req.session.destroy(() => res.json({ ok: true }));
+  req.session = null;
+  res.json({ ok: true });
 });
 
-app.get('/api/me', (req, res) => {
-  if (!req.session.userId) return res.status(401).json({ error: 'Not logged in' });
-  const user = readUsers()[req.session.userId];
-  const plan = userPlan(user);
+app.get('/api/me', requireAuth, (req, res) => {
   res.json({
-    username: req.session.username, userId: req.session.userId,
-    plan, messagesUsedToday: usageToday(user),
+    username: req.user.username, userId: req.user.id,
+    plan: userPlan(req.user), messagesUsedToday: usageToday(req.user),
   });
 });
 
@@ -152,28 +140,25 @@ app.get('/api/config', (req, res) => {
 });
 
 // Switch plan (beta: free, no payment yet)
-app.post('/api/plan', requireAuth, (req, res) => {
+app.post('/api/plan', requireAuth, async (req, res) => {
   const { plan } = req.body;
   if (!PLANS[plan]) return res.status(400).json({ error: 'Unknown plan' });
-  const users = readUsers();
-  const user  = users[req.session.userId];
-  if (!user) return res.status(401).json({ error: 'Not logged in' });
-  user.plan = plan;
-  writeUsers(users);
+  req.user.plan = plan;
+  await store.saveUser(req.user);
   res.json({ ok: true, plan: PLANS[plan] });
 });
 
 // ===== PORTFOLIO API =====
-app.get('/api/portfolio', requireAuth, (req, res) => {
-  res.json(readPortfolio(req.session.userId));
+app.get('/api/portfolio', requireAuth, async (req, res) => {
+  res.json((await store.getPortfolio(req.user.id)) || NEW_PORTFOLIO());
 });
 
-app.post('/api/portfolio', requireAuth, (req, res) => {
+app.post('/api/portfolio', requireAuth, async (req, res) => {
   const p = req.body || {};
   if (typeof p.cash !== 'number' || !isFinite(p.cash) || p.cash < 0 || p.cash > 10_000_000) {
     return res.status(400).json({ error: 'Invalid portfolio' });
   }
-  writePortfolio(req.session.userId, { cash: p.cash, positions: p.positions || {}, shorts: p.shorts || {} });
+  await store.savePortfolio(req.user.id, { cash: p.cash, positions: p.positions || {}, shorts: p.shorts || {} });
   res.json({ ok: true });
 });
 
@@ -412,8 +397,7 @@ app.post('/api/chat', requireAuth, async (req, res) => {
   const aiId = AIS[req.body.ai] ? req.body.ai : 'long';
   if (!message || typeof message !== 'string') return res.status(400).json({ error: 'Missing message' });
 
-  const users = readUsers();
-  const user  = users[req.session.userId];
+  const user  = req.user;
   const plan  = userPlan(user);
   if (!plan.ais.includes(aiId)) {
     return res.status(403).json({ error: `${AIS[aiId].name} (${AIS[aiId].title}) is not in the ${plan.name} plan. Upgrade to use it.` });
@@ -427,7 +411,7 @@ app.post('/api/chat', requireAuth, async (req, res) => {
   }
 
   user.usage = { date: today(), count: used + 1 };
-  writeUsers(users);
+  await store.saveUser(user);
 
   const system = buildSystemPrompt(AIS[aiId], portfolio, prices);
   const text   = message.slice(0, 1000);
@@ -488,4 +472,11 @@ app.post('/api/chat', requireAuth, async (req, res) => {
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'views', 'index.html')));
 app.get('/trade', requireAuth, (req, res) => res.sendFile(path.join(__dirname, 'views', 'trade.html')));
 
-app.listen(PORT, () => console.log(`Nexus Flo running at http://localhost:${PORT}`));
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(500).json({ error: 'Something went wrong on our side. Please try again.' });
+});
+
+store.init()
+  .then(() => app.listen(PORT, () => console.log(`Nexus Flo running at http://localhost:${PORT} (saving to ${store.kind})`)))
+  .catch(err => { console.error('Could not connect to the database:', err.message); process.exit(1); });
