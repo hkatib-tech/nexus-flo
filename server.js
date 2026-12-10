@@ -513,11 +513,13 @@ async function fetchQuote(symbol) {
           if (i >= 0 && ts[i] >= from) {
             const extPrice = c[i];
             // pre-market: compare with yesterday's close; after hours: today's close is still the day's move base
+            // Shown like Google/Yahoo: main price = last regular close and the day's change,
+            // plus a small "Pre-market" / "After hours" line. Trades and values use the newest price.
             q.extPrice = +extPrice.toFixed(2);
+            q.extChange = +(((extPrice - price) / price) * 100).toFixed(2);
             q.regularPrice = q.price;
-            q.price = +extPrice.toFixed(2);
-            q.change = +(prev ? ((extPrice - prev) / prev) * 100 : 0).toFixed(2);
-            if (inPre) q.change = +(((extPrice - price) / price) * 100).toFixed(2);
+            q.regularChange = q.change;
+            q.price = q.extPrice;
           }
         } catch {}
       }

@@ -182,8 +182,8 @@ function renderStocks() {
         <div class="stock-signal ${s.signal}">${s.signal.toUpperCase()}</div>
         <div class="stock-chart">${buildSparkline(s.points, isUp)}</div>
         <div class="stock-price-col">
-          ${s._realPrice ? `<span class="stock-price" id="price-${s.sym}">${fmt(price)}</span>
-          <span class="stock-change ${isUp?'up':'down'}" id="change-${s.sym}">${isUp?'+':''}${change.toFixed(2)}%</span>` : '<span class="stock-price loading-price">…</span>'}
+          ${s._realPrice ? `<span class="stock-price" id="price-${s.sym}">${fmt(shownPrice(s.sym))}</span>
+          <span class="stock-change ${isUp?'up':'down'}" id="change-${s.sym}">${isUp?'+':''}${change.toFixed(2)}%</span>${extLine(s.sym)}` : '<span class="stock-price loading-price">…</span>'}
         </div>
       </div>`;
   }).join('');
@@ -234,11 +234,12 @@ function selectStock(sym) {
 
 function updatePanelPrice() {
   if (!selected) return;
-  const price = priceMap[selected.sym], change = changeMap[selected.sym], isUp = change >= 0;
+  const price = shownPrice(selected.sym), change = changeMap[selected.sym], isUp = change >= 0;
   document.getElementById('panelPrice').textContent = `${fmt(price)}`;
   const chEl = document.getElementById('panelChange');
   chEl.textContent = `${isUp?'+':''}${change.toFixed(2)}%`;
   chEl.className   = `panel-change ${isUp?'up':'down'}`;
+  chEl.insertAdjacentHTML('beforeend', extLine(selected.sym) ? '<br>' + extLine(selected.sym) : '');
 }
 
 // ===== TABS =====
@@ -287,7 +288,8 @@ function updateOrderSummary() {
   const shares = amount > 0 ? (amount / price).toFixed(4) : '—';
 
   document.getElementById('sharesCalc').textContent = amount > 0 ? shares : '—';
-  document.getElementById('priceCalc').textContent  = `${fmt(price)}`;
+  const ses = quoteInfo[selected.sym]?.extPrice != null ? (quoteInfo[selected.sym].session === 'pre' ? ' (pre-market)' : ' (after hours)') : '';
+  document.getElementById('priceCalc').textContent  = `${fmt(price)}${ses}`;
   document.getElementById('totalCalc').textContent  = amount > 0 ? `${fmt(amount)}` : '—';
 
   // Short: show potential profit if price drops 5%
@@ -371,12 +373,21 @@ function showMsg(msg, type) {
   setTimeout(() => { el.textContent = ''; }, 3000);
 }
 
+// Main price like Google: last regular price + day's change, and a small extended-hours line
+function shownPrice(sym) { return quoteInfo[sym]?.regularPrice ?? priceMap[sym]; }
+function extLine(sym) {
+  const q = quoteInfo[sym];
+  if (!q || q.extPrice == null) return '';
+  const up = q.extChange >= 0;
+  return `<span class="ext-line">${q.session === 'pre' ? 'Pre-market' : 'After hours'} ${fmt(q.extPrice)} <span class="${up ? 'up' : 'down'}">${up ? '+' : ''}${q.extChange.toFixed(2)}%</span></span>`;
+}
+
 // ===== PORTFOLIO =====
 function todayTag(sym) {
   const q = quoteInfo[sym];
   if (!q) return `<span class="pos-today">${pricesLive ? 'no live price' : 'loading price…'}</span>`;
-  const when = q.session === 'pre' ? ' (pre-market)' : q.session === 'post' ? ' (after hours)' : '';
-  return `<span class="pos-today">today <span class="${q.change >= 0 ? 'up' : 'down'}">${q.change >= 0 ? '+' : ''}${q.change.toFixed(2)}%</span>${when}</span>`;
+  const ch = q.regularChange ?? q.change;
+  return `<span class="pos-today">today <span class="${ch >= 0 ? 'up' : 'down'}">${ch >= 0 ? '+' : ''}${ch.toFixed(2)}%</span>${q.extPrice != null ? ` · ${extLine(sym)}` : ''}</span>`;
 }
 function renderPortfolio() {
   const list = document.getElementById('positionsList');
@@ -397,7 +408,7 @@ function renderPortfolio() {
         <div class="pos-logo" style="background:${stock?.color||'#6366f1'}">${sym.slice(0,2)}</div>
         <div class="pos-left">
           <div class="pos-sym-row"><span class="pos-sym">${sym}</span><span class="pos-type long-tag">LONG</span></div>
-          <span class="pos-shares">${pos.shares.toFixed(4)} sh · bought at ${fmt(pos.avgPrice)} · now ${fmt(price)}</span>
+          <span class="pos-shares">${pos.shares.toFixed(4)} sh · bought at ${fmt(pos.avgPrice)} · now ${fmt(price)}${quoteInfo[sym]?.extPrice != null ? (quoteInfo[sym].session === 'pre' ? ' pre-market' : ' after hours') : ''}</span>
           ${todayTag(sym)}
         </div>
         <div class="pos-right">
@@ -418,7 +429,7 @@ function renderPortfolio() {
         <div class="pos-logo" style="background:${stock?.color||'#ef4444'}">${sym.slice(0,2)}</div>
         <div class="pos-left">
           <div class="pos-sym-row"><span class="pos-sym">${sym}</span><span class="pos-type short-tag">SHORT</span></div>
-          <span class="pos-shares">${sho.shares.toFixed(4)} sh · shorted at ${fmt(sho.entryPrice)} · now ${fmt(price)}</span>
+          <span class="pos-shares">${sho.shares.toFixed(4)} sh · shorted at ${fmt(sho.entryPrice)} · now ${fmt(price)}${quoteInfo[sym]?.extPrice != null ? (quoteInfo[sym].session === 'pre' ? ' pre-market' : ' after hours') : ''}</span>
           ${todayTag(sym)}
         </div>
         <div class="pos-right">
@@ -499,8 +510,9 @@ function signalFor(q) {
   return 'hold';
 }
 function applyQuote(s, q) {
-  quoteInfo[s.sym] = { change: q.change, session: q.session };
-  priceMap[s.sym] = q.price; changeMap[s.sym] = q.change; s._realPrice = q.price;
+  quoteInfo[s.sym] = q;
+  priceMap[s.sym] = q.price;                                   // newest price (pre-market / after hours too): used for trades and values
+  changeMap[s.sym] = q.regularChange ?? q.change;              // the day's change, like Google shows s._realPrice = q.price;
   const pts = sparkToPoints(q.spark); if (pts) s.points = pts;
   if (s.added) s.signal = signalFor(q);
 }
@@ -764,7 +776,7 @@ tradeSearch.addEventListener('input', () => {
       const q = r.quote, up = q && q.change >= 0;
       return `<div class="search-row ${q ? '' : 'disabled'}" data-sym="${escapeHtml(r.symbol)}" data-name="${escapeHtml(r.name || '')}">
         <div><strong>${escapeHtml(r.symbol)}</strong> <span class="goal-muted">${escapeHtml(r.name || '')}${r.country && r.country !== 'United States' ? ' · ' + escapeHtml(r.country) : ''}</span></div>
-        <div>${q ? `${fmt(q.price)} <span class="stock-change ${up ? 'up' : 'down'}">${up ? '+' : ''}${q.change.toFixed(2)}%</span>` : '<span class="goal-muted">no price</span>'}</div>
+        <div>${q ? `${fmt(q.regularPrice ?? q.price)} <span class="stock-change ${(q.regularChange ?? q.change) >= 0 ? 'up' : 'down'}">${(q.regularChange ?? q.change) >= 0 ? '+' : ''}${(q.regularChange ?? q.change).toFixed(2)}%</span>${q.extPrice != null ? ` <span class="ext-line">${q.session === 'pre' ? 'Pre' : 'After'} ${fmt(q.extPrice)}</span>` : ''}` : '<span class="goal-muted">no price</span>'}</div>
       </div>`;
     }).join('') || '<div class="search-head">No matches</div>');
     searchResults.querySelectorAll('.search-row:not(.disabled)').forEach(row => row.addEventListener('click', () => {

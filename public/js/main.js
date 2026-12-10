@@ -46,7 +46,7 @@ function renderMarket(data) {
         <div></div><div></div>
         <div class="ticker-price"><span class="price muted">no live price</span></div>
       </div>`;
-    const up = q.change >= 0;
+    const ch = q.regularChange ?? q.change, up = ch >= 0;
     const tag = q.belowHigh >= 15 ? ['buy', `${q.belowHigh}% off high`]
               : q.belowHigh <= 3  ? ['hold', 'near high']
               : ['neutral', `${q.belowHigh}% off high`];
@@ -56,8 +56,8 @@ function renderMarket(data) {
         <div class="ticker-signal ${tag[0]}">${tag[1]}</div>
         <div class="sparkline">${sparkline(q.spark, up)}</div>
         <div class="ticker-price">
-          <span class="price">${fmt(q.price)}</span>
-          <span class="change ${up ? 'up' : 'down'}">${up ? '+' : ''}${q.change.toFixed(2)}%</span>
+          <span class="price">${fmt(q.regularPrice ?? q.price)}</span>
+          <span class="change ${up ? 'up' : 'down'}">${up ? "+" : ""}${ch.toFixed(2)}%</span>
         </div>
       </a>`;
   }).join('');
