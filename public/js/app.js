@@ -225,7 +225,7 @@
   });
   $('menuGoal').addEventListener('click', e => { e.preventDefault(); closeMenu(); openModal('goalModal'); });
   $('resetBtn').addEventListener('click', () => {
-    if (!confirm(`Reset your paper money to ${fmt(10000)}? All positions will be closed.`)) return;
+    if (!confirm(`Start fresh with ${fmt(10000)}? This removes all your stocks, favorites and past transactions.`)) return;
     resetPortfolio();
   });
 

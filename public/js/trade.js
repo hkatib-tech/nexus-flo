@@ -560,12 +560,20 @@ function tickPrices() {
 
 // ===== RESET =====
 // (The button lives in Settings now)
+// A full fresh start: no stocks, no favorites, no past trades, money chart starts again at $10,000
 function resetPortfolio() {
-  const before = getTotalValue();
   state.cash = STARTING_CASH; state.positions = {}; state.shorts = {};
-  logTx('reset', undefined, undefined, undefined, STARTING_CASH, { note: `Was ${fmt(before)}` });
-  afterTrade();
-  showToast('Portfolio reset to $10,000', 'success');
+  state.history = []; state.favorites = []; state.watchlist = [];
+  state.valueHistory = [{ t: Date.now(), v: STARTING_CASH }];
+  // take searched / AI-bought stocks out of the market list
+  for (let i = STOCKS.length - 1; i >= 0; i--) if (STOCKS[i].added) { delete priceMap[STOCKS[i].sym]; STOCKS.splice(i, 1); }
+  if (selected?.added) {
+    selected = null;
+    document.getElementById('panelEmpty').style.display = ''; document.getElementById('panelForm').style.display = 'none';
+  }
+  saveState(); renderPortfolio(); updateCashDisplay(); renderStocks();
+  if (window.App) App.refresh();
+  showToast('Fresh start: $10,000 and no stocks', 'success');
 }
 
 // ===== TOAST =====
