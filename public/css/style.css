@@ -743,3 +743,5 @@ html.i18n-wait body { visibility: hidden; }
 .auth-card .lang-pick { display: block; margin: 0 0 14px auto; }
 [dir="rtl"] .auth-card .lang-pick { margin: 0 auto 14px 0; }
 [dir="rtl"] body { font-family: 'Inter', 'Segoe UI', Tahoma, 'Noto Naskh Arabic', sans-serif; }
+.lang-switching { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; background: rgba(5,8,15,0.6); color: #fff; font: 700 28px Inter, sans-serif; backdrop-filter: blur(3px); animation: langPulse 1s ease-in-out infinite alternate; }
+@keyframes langPulse { from { opacity: .6 } to { opacity: 1 } }

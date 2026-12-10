@@ -16,7 +16,14 @@
 
   let dict = {};
   try { dict = JSON.parse(localStorage.getItem('nexusDict_' + lang) || '{}'); } catch {}
-  const NUM = /[-+]?\d[\d,]*(?:\.\d+)?/g;
+  // The full dictionary for this language comes with the page (loaded right here, before the page shows)
+  if (lang !== 'en' && document.readyState === 'loading') document.write('<script src="/i18n/' + lang + '.js"><\/script>');
+  let merged = false;
+  function mergeBuiltIn() {
+    if (merged || !window.NEXUS_DICT) return;
+    merged = true; Object.assign(dict, window.NEXUS_DICT); save();
+  }
+  const NUM = /[-+]?\d+(?:,\d{3})*(?:\.\d+)?/g;
   const missing = new Set(), asked = new Set();   // asked: already sent to the server on this page
   const done = new WeakMap();            // text node -> the text we put there
 
@@ -24,6 +31,7 @@
   // Translate one string; unknown strings are queued and come back translated a moment later
   function t(s) {
     if (lang === 'en' || s == null) return s;
+    mergeBuiltIn();
     const str = String(s), core = str.trim();
     if (!core || core.length > 400 || !/[A-Za-z].*[A-Za-z]/.test(core) || core === 'Nexus Flo') return str;
     const [key, nums] = template(core);
@@ -85,8 +93,25 @@
     const sel = document.createElement('select');
     sel.className = 'lang-pick'; sel.title = 'Language';
     sel.innerHTML = LANGS.map(([c, n]) => `<option value="${c}"${c === lang ? ' selected' : ''}>🌐 ${n}</option>`).join('');
-    sel.addEventListener('change', () => { try { localStorage.setItem('nexusLang', sel.value); } catch {} location.reload(); });
+    sel.addEventListener('change', () => switchTo(sel.value));
     return sel;
+  }
+
+  // Switch language: the first time anyone ever picks a language, the server translates the whole site for it
+  // (a few seconds, once); after that it is instant for everybody.
+  async function switchTo(code) {
+    try { localStorage.setItem('nexusLang', code); } catch {}
+    if (code !== 'en') {
+      const box = document.createElement('div');
+      box.className = 'lang-switching notranslate';
+      box.textContent = '🌐 …';
+      document.body.appendChild(box);
+      try {
+        const ctl = new AbortController(); setTimeout(() => ctl.abort(), 40000);
+        await fetch('/api/i18n/warm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lang: code }), signal: ctl.signal });
+      } catch {}
+    }
+    location.reload();
   }
 
   window.I18N = { lang, t, picker, rtl: RTL.has(lang), LANGS };
@@ -102,6 +127,7 @@
   const reveal = () => html.classList.remove('i18n-wait');
   setTimeout(reveal, 1200);
   function start() {
+    mergeBuiltIn();
     walk(document.body); reveal();
     document.title = t(document.title);
     new MutationObserver(list => {
@@ -112,7 +138,7 @@
       }
     }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
     // freshest dictionary from the server (another visitor may have added words)
-    fetch('/api/i18n/' + lang).then(r => r.json()).then(d => { Object.assign(dict, d); save(); walk(document.body); }).catch(() => {});
+    if (!window.NEXUS_DICT) fetch('/api/i18n/' + lang).then(r => r.json()).then(d => { Object.assign(dict, d); save(); walk(document.body); }).catch(() => {});
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

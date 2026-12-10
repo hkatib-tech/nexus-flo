@@ -1090,22 +1090,87 @@ async function oneTimeAccountWipe() {
 }
 
 // ===== WEBSITE TRANSLATION =====
-// The browser sends the English text it sees (numbers replaced by {0}, {1}...). Anything not translated yet
-// is translated by Claude in one go and saved, so every later visitor gets it instantly.
+// Built-in dictionaries (public/i18n/<lang>.json, written by hand) load instantly with the page.
+// Anything else is translated by Claude once, saved, and then every later visitor gets it instantly.
+// The browser sends English text with numbers replaced by {0}, {1}...
 const dictCache = {};                       // lang -> { english: translated }
 const translateByIp = rateLimiter(20, 10 * 60 * 1000);
-const translateLocks = {};
+const translateLocks = {}, warming = new Set();
+const BUILTIN = {};
+for (const l of Object.keys(LANGS)) {
+  try { BUILTIN[l] = JSON.parse(fs.readFileSync(path.join(__dirname, 'public', 'i18n', l + '.json'), 'utf8')); } catch {}
+}
+// The list of English strings on the site (keys of the Arabic dictionary): used to translate a new language in one go
+const SEED_KEYS = Object.keys(BUILTIN.ar || {});
 async function getDict(lang) {
-  if (!dictCache[lang]) dictCache[lang] = (await store.getMeta('i18n_' + lang)) || {};
+  if (!dictCache[lang]) dictCache[lang] = { ...((await store.getMeta('i18n_' + lang)) || {}), ...(BUILTIN[lang] || {}) };
   return dictCache[lang];
 }
 const LANG_STYLE = {
   ar: 'Use very simple, easy, friendly Modern Standard Arabic that a teenager understands: short everyday words, no heavy formal or technical words. Where a finance word is hard, use the simplest common word.',
 };
+async function translateChunk(lang, chunk, dict) {
+  try {
+    const msg = await anthropic.messages.create({
+      model: 'claude-haiku-5-5', max_tokens: 8000,
+      system: `You translate the user interface of Nexus Flo, a paper (practice, fake money) stock trading website for beginners, from English into ${LANGS[lang]}. ${LANG_STYLE[lang] || 'Use simple, friendly everyday words.'}
+Rules: keep placeholders like {0} and {1} exactly; keep emojis, symbols, stock tickers (AAPL, NVDA...), currency codes, "Nexus Flo" and the AI names Atlas, Wave, Pulse, Harvest, Sage unchanged; keep it about as short as the English; a single word button label stays a short label.
+Reply with JSON only: an object whose keys are the exact English strings and whose values are the translations.`,
+      messages: [{ role: 'user', content: JSON.stringify(chunk) }],
+    });
+    if (msg.stop_reason === 'refusal') return;
+    const text = msg.content.filter(b => b.type === 'text').map(b => b.text).join('');
+    const out = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
+    for (const k of chunk) if (typeof out[k] === 'string' && out[k].trim()) dict[k] = out[k].slice(0, 600);
+  } catch (e) { console.error('Translate failed:', e?.status, e?.message); }
+}
+// Translate many strings at once: chunks of 40, up to 6 at the same time; one job per language
+function translateMany(lang, dict, keys) {
+  const prev = translateLocks[lang] || Promise.resolve();
+  const job = prev.then(async () => {
+    const todo = [...new Set(keys)].filter(t => dict[t] == null);
+    if (!todo.length) return;
+    const chunks = [];
+    for (let i = 0; i < todo.length; i += 40) chunks.push(todo.slice(i, i + 40));
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(6, chunks.length) }, async () => {
+      while (next < chunks.length) await translateChunk(lang, chunks[next++], dict);
+    }));
+    await store.setMeta('i18n_' + lang, dict);
+  });
+  translateLocks[lang] = job.catch(() => {});
+  return job.catch(() => {});
+}
+// Loaded by i18n.js in the page head, so the page is already in the right language when it first shows
+app.get('/i18n/:file', async (req, res) => {
+  const m = /^([a-z]{2})\.js$/.exec(req.params.file);
+  if (!m) return res.status(404).end();
+  const lang = langOf(m[1]);
+  const dict = lang === 'en' ? {} : await getDict(lang);
+  res.set('Cache-Control', 'no-cache');
+  res.type('application/javascript').send('window.NEXUS_DICT=' + JSON.stringify(dict).replace(/</g, '\\u003c') + ';');
+});
 app.get('/api/i18n/:lang', async (req, res) => {
   const lang = langOf(req.params.lang);
   res.set('Cache-Control', 'no-cache');
   res.json(lang === 'en' ? {} : await getDict(lang));
+});
+// When someone picks a language nobody has used yet, translate the whole site for it right away (only happens once)
+app.post('/api/i18n/warm', async (req, res) => {
+  const lang = langOf(req.body.lang);
+  if (lang === 'en' || !anthropic) return res.json({ ok: true });
+  const dict = await getDict(lang);
+  const todo = SEED_KEYS.filter(k => dict[k] == null);
+  if (todo.length < 5) return res.json({ ok: true });
+  if (!warming.has(lang)) {                 // first one to ask starts it; others just wait for it
+    const wait = translateByIp.blocked(req.ip);
+    if (wait) return res.status(429).json({ error: waitMsg(wait) });
+    translateByIp.hit(req.ip);
+  }
+  warming.add(lang);
+  await translateMany(lang, dict, todo);
+  warming.delete(lang);
+  res.json({ ok: true });
 });
 app.post('/api/translate', async (req, res) => {
   const lang = langOf(req.body.lang);
@@ -1113,39 +1178,15 @@ app.post('/api/translate', async (req, res) => {
   const dict = await getDict(lang);
   const texts = [...new Set((Array.isArray(req.body.texts) ? req.body.texts : []).map(t => String(t)))]
     .filter(t => t.length > 0 && t.length <= 400 && /[A-Za-z]/.test(t)).slice(0, 150);
-  let todo = texts.filter(t => dict[t] == null);
-  if (!todo.length || !anthropic) return res.json(Object.fromEntries(texts.filter(t => dict[t] != null).map(t => [t, dict[t]])));
-  if (Object.keys(dict).length > 6000) return res.json({});     // safety cap
+  const pick = () => res.json(Object.fromEntries(texts.filter(t => dict[t] != null).map(t => [t, dict[t]])));
+  const todo = texts.filter(t => dict[t] == null);
+  if (!todo.length || !anthropic) return pick();
+  if (Object.keys(dict).length > 6000) return pick();     // safety cap
   const wait = translateByIp.blocked(req.ip);
   if (wait) return res.status(429).json({ error: waitMsg(wait) });
   translateByIp.hit(req.ip);
-  // one translation job per language at a time, so two visitors don't pay for the same words
-  const prev = translateLocks[lang] || Promise.resolve();
-  const job = prev.then(async () => {
-    todo = todo.filter(t => dict[t] == null);
-    for (let i = 0; i < todo.length; i += 60) {
-      const chunk = todo.slice(i, i + 60);
-      try {
-        const msg = await anthropic.beta.messages.create({
-          model: 'claude-opus-5-5', max_tokens: 12000,
-          output_config: { effort: 'low' },
-          betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
-          system: `You translate the user interface of Nexus Flo, a paper (practice, fake money) stock trading website for beginners, from English into ${LANGS[lang]}. ${LANG_STYLE[lang] || 'Use simple, friendly everyday words.'}
-Rules: keep placeholders like {0} and {1} exactly; keep emojis, symbols, stock tickers (AAPL, NVDA...), currency codes, "Nexus Flo" and the AI names Atlas, Wave, Pulse, Harvest, Sage unchanged; keep it about as short as the English; a single word button label stays a short label.
-Reply with JSON only: an object whose keys are the exact English strings and whose values are the translations.`,
-          messages: [{ role: 'user', content: JSON.stringify(chunk) }],
-        });
-        if (msg.stop_reason === 'refusal') continue;
-        const text = msg.content.filter(b => b.type === 'text').map(b => b.text).join('');
-        const out = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
-        for (const k of chunk) if (typeof out[k] === 'string' && out[k].trim()) dict[k] = out[k].slice(0, 600);
-      } catch (e) { console.error('Translate failed:', e?.status, e?.message); }
-    }
-    await store.setMeta('i18n_' + lang, dict);
-  });
-  translateLocks[lang] = job.catch(() => {});
-  await job.catch(() => {});
-  res.json(Object.fromEntries(texts.filter(t => dict[t] != null).map(t => [t, dict[t]])));
+  await translateMany(lang, dict, todo);
+  pick();
 });
 
 // ===== PAGES =====
