@@ -453,7 +453,7 @@ function searchUniverse(q, limit) {
 
 // ===== LIVE QUOTES (Yahoo Finance, cached 15s) =====
 // Prices of stocks outside the US are converted to US dollars, since the paper account is in dollars.
-const QUOTE_TTL = 15_000;
+const QUOTE_TTL = 10 * 60_000;   // daily data (sparkline, 52-week range); live prices come from fetchLive below
 const quoteCache = new Map();
 const fxCache = new Map();
 async function usdRate(currency) {
@@ -470,7 +470,7 @@ async function usdRate(currency) {
   return rate / div;
 }
 
-async function fetchQuote(symbol) {
+async function fetchDaily(symbol) {
   const hit = quoteCache.get(symbol);
   if (hit && Date.now() - hit.t < QUOTE_TTL) return hit.q;
   let q = { symbol, ok: false };
@@ -497,45 +497,89 @@ async function fetchQuote(symbol) {
       localPrice: meta.currency && meta.currency !== 'USD' ? +(+meta.regularMarketPrice).toFixed(2) : undefined,
       session: 'regular',
     };
-    // Outside normal US hours, use the pre-market / after-hours price so numbers keep moving
-    const tp = meta.currentTradingPeriod, now = Date.now() / 1000;
-    if (tp?.regular && (meta.currency || 'USD') === 'USD') {
-      const inPre = tp.pre && now >= tp.pre.start && now < tp.pre.end;
-      const inPost = tp.post && now >= tp.post.start && now < tp.post.end;
-      const inRegular = now >= tp.regular.start && now < tp.regular.end;
-      q.session = inRegular ? 'regular' : inPre ? 'pre' : inPost ? 'post' : 'closed';
-      if (inPre || inPost) {
-        try {
-          const ext = JSON.parse(await httpGet(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1m&range=1d&includePrePost=true`)).chart.result[0];
-          const ts = ext.timestamp || [], c = ext.indicators.quote[0].close || [];
-          let i = c.length - 1; while (i >= 0 && c[i] == null) i--;
-          const from = inPre ? tp.pre.start : tp.post.start;
-          if (i >= 0 && ts[i] >= from) {
-            const extPrice = c[i];
-            // pre-market: compare with yesterday's close; after hours: today's close is still the day's move base
-            // Shown like Google/Yahoo: main price = last regular close and the day's change,
-            // plus a small "Pre-market" / "After hours" line. Trades and values use the newest price.
-            q.extPrice = +extPrice.toFixed(2);
-            q.extChange = +(((extPrice - price) / price) * 100).toFixed(2);
-            q.regularPrice = q.price;
-            q.regularChange = q.change;
-            q.price = q.extPrice;
-          }
-        } catch {}
-      }
-    }
+    q.fx = fx;
   } catch {}
   quoteCache.set(symbol, { t: Date.now(), q });
   return q;
 }
+// ===== LIVE PRICES (every 2 seconds) =====
+// One Yahoo "spark" call returns up to 20 stocks, and the result is shared by every visitor for 2 seconds.
+// Price and day change are Yahoo's own numbers (regularMarketPrice / regularMarketChangePercent).
+// Before 9:30 am and after 4 pm New York time, the newest 1-minute pre-market / after-hours price is added.
+const LIVE_TTL = 2000;
+const liveCache = new Map();     // symbol -> { t, live }
+const liveInflight = new Map();  // batch key -> promise
+async function fetchLiveBatch(list) {
+  const key = list.join(',');
+  if (liveInflight.has(key)) return liveInflight.get(key);
+  const job = (async () => {
+    try {
+      const raw = await httpGet(`https://query1.finance.yahoo.com/v7/finance/spark?symbols=${list.map(encodeURIComponent).join(',')}&range=1d&interval=1m&includePrePost=true`);
+      const now = Date.now() / 1000;
+      for (const item of JSON.parse(raw).spark?.result || []) {
+        const r = item.response?.[0]; if (!r?.meta) continue;
+        const m = r.meta, tp = m.currentTradingPeriod;
+        if (m.regularMarketPrice == null) continue;
+        const prev = m.previousClose ?? m.chartPreviousClose;
+        const live = {
+          regularPrice: m.regularMarketPrice,
+          regularChange: m.regularMarketChangePercent ?? (prev ? (m.regularMarketPrice - prev) / prev * 100 : 0),
+          session: 'regular', currency: m.currency || 'USD', time: m.regularMarketTime,
+        };
+        if (tp?.regular) {
+          const inPre = tp.pre && now >= tp.pre.start && now < tp.pre.end;
+          const inPost = tp.post && now >= tp.post.start && now < tp.post.end;
+          live.session = now >= tp.regular.start && now < tp.regular.end ? 'regular' : inPre ? 'pre' : inPost ? 'post' : 'closed';
+          if (inPre || inPost) {
+            const ts = r.timestamp || [], c = r.indicators?.quote?.[0]?.close || [];
+            let i = c.length - 1; while (i >= 0 && c[i] == null) i--;
+            if (i >= 0 && ts[i] >= (inPre ? tp.pre.start : tp.post.start)) live.extPrice = c[i];
+          }
+        }
+        liveCache.set(item.symbol, { t: Date.now(), live });
+      }
+    } catch {}
+  })().finally(() => liveInflight.delete(key));
+  liveInflight.set(key, job);
+  return job;
+}
+async function fetchLive(symbols) {
+  const stale = [...new Set(symbols)].filter(s => !(Date.now() - (liveCache.get(s)?.t || 0) < LIVE_TTL));
+  const jobs = [];
+  for (let i = 0; i < stale.length; i += 20) jobs.push(fetchLiveBatch(stale.slice(i, i + 20)));
+  await Promise.all(jobs);
+  return Object.fromEntries(symbols.map(s => [s, liveCache.get(s)?.live]).filter(([, v]) => v));
+}
+// Daily data + live price -> one quote. Everything in US dollars.
+function mergeQuote(q, live) {
+  if (!q.ok || !live) return q;
+  const fx = q.fx || 1, r2 = v => +(+v).toFixed(2);
+  const out = { ...q, session: live.session };
+  out.regularPrice = r2(live.regularPrice * fx);
+  out.regularChange = +(+live.regularChange).toFixed(2);
+  out.change = out.regularChange;
+  out.price = out.regularPrice;
+  if (live.extPrice != null) {
+    out.extPrice = r2(live.extPrice * fx);
+    out.extChange = +((live.extPrice - live.regularPrice) / live.regularPrice * 100).toFixed(2);
+    out.price = out.extPrice;          // newest price: used for trades and account values
+  }
+  if (q.currency !== 'USD') out.localPrice = r2(live.extPrice ?? live.regularPrice);
+  return out;
+}
+async function fetchQuote(symbol) {
+  const [q, live] = await Promise.all([fetchDaily(symbol), fetchLive([symbol])]);
+  return mergeQuote(q, live[symbol]);
+}
 async function fetchQuotes(symbols) {
   const out = {};
   const list = [...new Set(symbols)].slice(0, 60);
-  // a few at a time so Yahoo doesn't block us
-  for (let i = 0; i < list.length; i += 10) {
-    const batch = await Promise.all(list.slice(i, i + 10).map(fetchQuote));
-    batch.forEach(q => { if (q.ok) out[q.symbol] = q; });
-  }
+  const livePromise = fetchLive(list);
+  // daily data: a few at a time so Yahoo doesn't block us (cached 10 minutes)
+  const daily = [];
+  for (let i = 0; i < list.length; i += 10) daily.push(...await Promise.all(list.slice(i, i + 10).map(fetchDaily)));
+  const live = await livePromise;
+  daily.forEach(q => { if (q.ok) out[q.symbol] = mergeQuote(q, live[q.symbol]); });
   return out;
 }
 
@@ -806,7 +850,7 @@ app.post('/api/simulate', requireAuth, async (req, res) => {
     const syms = [...new Set([...Object.keys(p.positions || {}), ...Object.keys(p.shorts || {})])].slice(0, 25);
     if (!syms.length) return res.status(400).json({ error: 'You don\'t own any stocks yet. Buy some on the Market page first.' });
     const quotes = {};
-    for (let i = 0; i < syms.length; i += 10) (await Promise.all(syms.slice(i, i + 10).map(fetchQuote))).forEach(q => { if (q.ok) quotes[q.symbol] = q.price; });
+    Object.values(await fetchQuotes(syms)).forEach(q => { quotes[q.symbol] = q.price; });
     alloc = {}; amount = 0; paid = 0; holdingsInfo = [];
     for (const sym of syms) {
       const L = p.positions?.[sym], S = p.shorts?.[sym];
@@ -878,8 +922,8 @@ async function accountSummaries() {
   const rows = await Promise.all(users.map(async u => ({ u, p: (await store.getPortfolio(u.id)) || NEW_PORTFOLIO() })));
   const syms = [...new Set(rows.flatMap(({ p }) => [...Object.keys(p.positions || {}), ...Object.keys(p.shorts || {})]))].slice(0, 400);
   const prices = {};
-  for (let i = 0; i < syms.length; i += 10) {
-    (await Promise.all(syms.slice(i, i + 10).map(fetchQuote))).forEach(q => { if (q.ok) prices[q.symbol] = q.price; });
+  for (let i = 0; i < syms.length; i += 60) {
+    Object.values(await fetchQuotes(syms.slice(i, i + 60))).forEach(q => { prices[q.symbol] = q.price; });
   }
   return rows.map(({ u, p }) => {
     const longs  = Object.entries(p.positions || {}).reduce((s, [sym, x]) => s + x.shares * (prices[sym] ?? x.avgPrice), 0);

@@ -512,7 +512,8 @@ function signalFor(q) {
 function applyQuote(s, q) {
   quoteInfo[s.sym] = q;
   priceMap[s.sym] = q.price;                                   // newest price (pre-market / after hours too): used for trades and values
-  changeMap[s.sym] = q.regularChange ?? q.change;              // the day's change, like Google shows s._realPrice = q.price;
+  changeMap[s.sym] = q.regularChange ?? q.change;              // the day's change, like Google shows
+  s._realPrice = q.price;
   const pts = sparkToPoints(q.spark); if (pts) s.points = pts;
   if (s.added) s.signal = signalFor(q);
 }
@@ -534,15 +535,38 @@ function addStock(sym, name, q) {
   return s;
 }
 
+let fetchingPrices = false, firstPriceLoad = true;
 async function fetchRealPrices() {
+  if (fetchingPrices || (document.hidden && !firstPriceLoad)) return;   // don't pile up; pause in background tabs
+  fetchingPrices = true;
   try {
     const syms = [...new Set([...STOCKS.map(s => s.sym), ...Object.keys(state.positions), ...Object.keys(state.shorts || {})])];
     const data = await (await fetch('/api/quotes?symbols=' + syms.join(','))).json();
+    const before = STOCKS.length, old = { ...priceMap };
     syms.forEach(sym => { if (data[sym]) addStock(sym, data[sym].name, data[sym]); });
     pricesLive = true;
-    renderStocks(); updatePanelPrice(); renderPortfolio(); updateCashDisplay(); checkSafeLock();
+    // first load (or new stocks): draw the list; afterwards just update the numbers in place
+    if (firstPriceLoad || STOCKS.length !== before || !document.getElementById('stockList').children.length) renderStocks();
+    else updateListPrices(old);
+    firstPriceLoad = false;
+    updatePanelPrice(); updateOrderSummary(); renderPortfolio(); updateCashDisplay(); checkSafeLock();
     if (recordValue(false) || state._dirty) { delete state._dirty; saveState(); }
-  } catch {}
+  } catch {} finally { fetchingPrices = false; }
+}
+// Update prices in the stock list without redrawing it, flashing green/red when a price moves
+function updateListPrices(old) {
+  STOCKS.forEach(s => {
+    const card = document.querySelector(`.stock-card[data-sym="${CSS.escape(s.sym)}"]`);
+    if (!card || !s._realPrice) return;
+    const col = card.querySelector('.stock-price-col');
+    const ch = changeMap[s.sym], up = ch >= 0;
+    col.innerHTML = `<span class="stock-price" id="price-${s.sym}">${fmt(shownPrice(s.sym))}</span>
+      <span class="stock-change ${up ? 'up' : 'down'}" id="change-${s.sym}">${up ? '+' : ''}${ch.toFixed(2)}%</span>${extLine(s.sym)}`;
+    if (old[s.sym] != null && old[s.sym] !== priceMap[s.sym]) {
+      const pe = col.querySelector('.stock-price');
+      pe.classList.add(priceMap[s.sym] > old[s.sym] ? 'flash-up' : 'flash-down');
+    }
+  });
 }
 
 function tickPrices() {
@@ -849,8 +873,9 @@ async function init() {
   renderStocks(); renderPortfolio(); updateCashDisplay(); initSafeLock();
   if (window.App) App.start();
   fetchRealPrices();
-  // Real prices every 15 seconds (no made-up in-between moves)
-  setInterval(fetchRealPrices, 15000);
+  // Real prices every 2 seconds (shared server cache, so Yahoo is asked at most once per 2s)
+  setInterval(fetchRealPrices, 2000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) fetchRealPrices(); });
   // Opened from the home page market list: /trade?symbol=XYZ
   const wanted = new URLSearchParams(location.search).get('symbol');
   if (wanted) {
