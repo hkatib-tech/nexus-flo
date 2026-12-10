@@ -933,3 +933,15 @@ button.user-pill:hover { border-color: var(--border-light); color: var(--text); 
 .temp-pw-bar a { color: var(--purple-light); font-weight: 600; }
 .ext-line { display: block; font-size: calc(11px * var(--fs, 1)); color: var(--text-faint); font-weight: 500; white-space: nowrap; }
 .pos-today .ext-line, .search-row .ext-line { display: inline; }
+/* right-to-left (Arabic, Urdu) */
+[dir="rtl"] .fav-star { left: auto; right: 8px; }
+[dir="rtl"] .profile-menu { right: auto; left: 0; }
+[dir="rtl"] .profile-menu a, [dir="rtl"] .profile-menu button { text-align: right; }
+[dir="rtl"] .pos-right, [dir="rtl"] .cash-display { text-align: left; align-items: flex-start; }
+[dir="rtl"] .stock-price-col { text-align: left; align-items: flex-start; }
+[dir="rtl"] .ai-chat-fab { right: auto; left: 24px; }
+[dir="rtl"] .ai-chat-panel { right: auto; left: 24px; }
+[dir="rtl"] .chart-box canvas, [dir="rtl"] .sim-canvas { direction: ltr; }
+[dir="rtl"] .tx-row, [dir="rtl"] .lb-row { text-align: right; }
+[dir="rtl"] :is(.stock-change, .stock-price, .pos-pnl, .pos-value, .ps-value, .cash-value, .lb-val, .lb-ret, .tx-amt, .tx-pnl, .panel-price, .panel-change, .safelock-pct, .sim-value, #simChange, .mini-port strong) { direction: ltr; unicode-bidi: isolate; }
+[dir="rtl"] .up, [dir="rtl"] .down { unicode-bidi: isolate; }

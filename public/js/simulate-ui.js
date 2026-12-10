@@ -124,7 +124,7 @@
       const res = await fetch('/api/simulate', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          symbols: picks, portfolio: simMode === 'portfolio', events: $('simEvents').checked,
+          symbols: picks, portfolio: simMode === 'portfolio', lang: window.I18N?.lang, events: $('simEvents').checked,
           amount: Cur.toUsd(+$('simAmount').value), length: +$('simLength').value, unit: $('simUnit').value, ai: $('simAi').value,
         })
       });

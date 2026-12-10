@@ -674,6 +674,18 @@ app.post('/api/goal', async (req, res) => {
 // ===== AI CHAT =====
 const anthropic = process.env.ANTHROPIC_API_KEY ? new Anthropic() : null;
 
+// ===== LANGUAGES =====
+// The website text is translated by Claude once per language and saved in the database (see /api/translate).
+const LANGS = {
+  en: 'English', ar: 'Arabic', fr: 'French', es: 'Spanish', tr: 'Turkish', ur: 'Urdu',
+  hi: 'Hindi', id: 'Indonesian', de: 'German', zh: 'Simplified Chinese', ru: 'Russian', pt: 'Portuguese',
+};
+const langOf = l => (LANGS[l] ? l : 'en');
+function languageRule(lang) {
+  const site = langOf(lang);
+  return `Always reply in the same language the user writes in. If they write in Arabic, reply in simple, easy everyday Arabic (short sentences, common words).${site !== 'en' ? ` The user picked ${LANGS[site]} for the website, so use ${LANGS[site]} unless they clearly write in another language.` : ''} Keep stock tickers like AAPL and numbers as they are.`;
+}
+
 function buildSystemPrompt(ai, portfolio, prices) {
   const priceLines = Object.entries(prices || {}).slice(0, 60)
     .map(([s, d]) => `${s}: $${Number(d.price).toFixed(2)} (${d.change >= 0 ? '+' : ''}${Number(d.change).toFixed(2)}% today)`).join('\n');
@@ -723,7 +735,7 @@ app.post('/api/chat', requireAuth, async (req, res) => {
   user.usage = { date: today(), count: used + 1 };
   await store.saveUser(user);
 
-  const system = buildSystemPrompt(AIS[aiId], portfolio, prices);
+  const system = buildSystemPrompt(AIS[aiId], portfolio, prices) + '\n' + languageRule(req.body.lang);
   const text   = message.slice(0, 1000);
 
   res.setHeader('Content-Type', 'text/event-stream');
@@ -902,7 +914,7 @@ Expected (middle) result: $${sim.expected}. Likely range (10th-90th percentile):
         model: 'claude-opus-5-5', max_tokens: 1500,
         output_config: { effort: 'low' },
         betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
-        system: `${AIS[aiId].style}\nYou explain a simulation result on Nexus Flo, a paper trading site. In 3 short sentences: what the result means, the biggest risk, and one practical tip. Use the exact numbers given. Remind them it is an estimate, not a guarantee. No markdown.`,
+        system: `${AIS[aiId].style}\nYou explain a simulation result on Nexus Flo, a paper trading site. In 3 short sentences: what the result means, the biggest risk, and one practical tip. Use the exact numbers given. Remind them it is an estimate, not a guarantee. No markdown. ${languageRule(req.body.lang)}`,
         messages: [{ role: 'user', content: facts }],
       });
       if (msg.stop_reason !== 'refusal') {
@@ -1076,6 +1088,65 @@ async function oneTimeAccountWipe() {
   await store.setMeta(MARK, { at: new Date().toISOString(), deleted: users.map(u => u.username) });
   console.log(`One-time clean-up: deleted ${users.length} old account(s).`);
 }
+
+// ===== WEBSITE TRANSLATION =====
+// The browser sends the English text it sees (numbers replaced by {0}, {1}...). Anything not translated yet
+// is translated by Claude in one go and saved, so every later visitor gets it instantly.
+const dictCache = {};                       // lang -> { english: translated }
+const translateByIp = rateLimiter(20, 10 * 60 * 1000);
+const translateLocks = {};
+async function getDict(lang) {
+  if (!dictCache[lang]) dictCache[lang] = (await store.getMeta('i18n_' + lang)) || {};
+  return dictCache[lang];
+}
+const LANG_STYLE = {
+  ar: 'Use very simple, easy, friendly Modern Standard Arabic that a teenager understands: short everyday words, no heavy formal or technical words. Where a finance word is hard, use the simplest common word.',
+};
+app.get('/api/i18n/:lang', async (req, res) => {
+  const lang = langOf(req.params.lang);
+  res.set('Cache-Control', 'no-cache');
+  res.json(lang === 'en' ? {} : await getDict(lang));
+});
+app.post('/api/translate', async (req, res) => {
+  const lang = langOf(req.body.lang);
+  if (lang === 'en') return res.json({});
+  const dict = await getDict(lang);
+  const texts = [...new Set((Array.isArray(req.body.texts) ? req.body.texts : []).map(t => String(t)))]
+    .filter(t => t.length > 0 && t.length <= 400 && /[A-Za-z]/.test(t)).slice(0, 150);
+  let todo = texts.filter(t => dict[t] == null);
+  if (!todo.length || !anthropic) return res.json(Object.fromEntries(texts.filter(t => dict[t] != null).map(t => [t, dict[t]])));
+  if (Object.keys(dict).length > 6000) return res.json({});     // safety cap
+  const wait = translateByIp.blocked(req.ip);
+  if (wait) return res.status(429).json({ error: waitMsg(wait) });
+  translateByIp.hit(req.ip);
+  // one translation job per language at a time, so two visitors don't pay for the same words
+  const prev = translateLocks[lang] || Promise.resolve();
+  const job = prev.then(async () => {
+    todo = todo.filter(t => dict[t] == null);
+    for (let i = 0; i < todo.length; i += 60) {
+      const chunk = todo.slice(i, i + 60);
+      try {
+        const msg = await anthropic.beta.messages.create({
+          model: 'claude-opus-5-5', max_tokens: 12000,
+          output_config: { effort: 'low' },
+          betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+          system: `You translate the user interface of Nexus Flo, a paper (practice, fake money) stock trading website for beginners, from English into ${LANGS[lang]}. ${LANG_STYLE[lang] || 'Use simple, friendly everyday words.'}
+Rules: keep placeholders like {0} and {1} exactly; keep emojis, symbols, stock tickers (AAPL, NVDA...), currency codes, "Nexus Flo" and the AI names Atlas, Wave, Pulse, Harvest, Sage unchanged; keep it about as short as the English; a single word button label stays a short label.
+Reply with JSON only: an object whose keys are the exact English strings and whose values are the translations.`,
+          messages: [{ role: 'user', content: JSON.stringify(chunk) }],
+        });
+        if (msg.stop_reason === 'refusal') continue;
+        const text = msg.content.filter(b => b.type === 'text').map(b => b.text).join('');
+        const out = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
+        for (const k of chunk) if (typeof out[k] === 'string' && out[k].trim()) dict[k] = out[k].slice(0, 600);
+      } catch (e) { console.error('Translate failed:', e?.status, e?.message); }
+    }
+    await store.setMeta('i18n_' + lang, dict);
+  });
+  translateLocks[lang] = job.catch(() => {});
+  await job.catch(() => {});
+  res.json(Object.fromEntries(texts.filter(t => dict[t] != null).map(t => [t, dict[t]])));
+});
 
 // ===== PAGES =====
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'views', 'index.html')));

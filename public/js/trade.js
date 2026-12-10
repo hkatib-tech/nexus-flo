@@ -167,7 +167,7 @@ function renderStocks() {
     const fav = favs.has(s.sym);
     return `
       <div class="stock-card ${isSelected ? 'selected' : ''}" data-sym="${s.sym}">
-        <button class="fav-star ${fav ? 'on' : ''}" data-fav="${s.sym}" title="${fav ? 'Remove from favorites' : 'Add to favorites'}" aria-label="Favorite ${s.sym}">${fav ? '★' : '☆'}</button>
+        <button class="fav-star ${fav ? 'on' : ''}" data-fav="${s.sym}" title="${fav ? 'Remove from favorites' : 'Add to favorites'}">${fav ? '★' : '☆'}</button>
         <div class="stock-logo" style="background:${s.color}">${s.sym.slice(0,2)}</div>
         <div class="stock-info">
           <div class="stock-sym-row">
@@ -653,7 +653,7 @@ async function sendAiMessage() {
     const res = await fetch('/api/chat', {
       method: 'POST', headers: {'Content-Type':'application/json'},
       body: JSON.stringify({
-        message: text, ai: currentAi, portfolio: { cash: state.cash, positions: state.positions, shorts: state.shorts },
+        message: text, ai: currentAi, lang: window.I18N?.lang, portfolio: { cash: state.cash, positions: state.positions, shorts: state.shorts },
         prices: Object.fromEntries(STOCKS.filter(s=>priceMap[s.sym]).map(s=>[s.sym,{price:priceMap[s.sym],change:changeMap[s.sym]}]))
       })
     });

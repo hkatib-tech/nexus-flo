@@ -735,3 +735,11 @@ section[id], #markets { scroll-margin-top: 80px; }
 .currency-pick { background: rgba(255,255,255,0.04); color: var(--text); border: 1px solid var(--border-light); border-radius: 8px; padding: 6px 8px; font: 600 13px Inter, sans-serif; cursor: pointer; max-width: 150px; }
 .currency-pick option { background: #111827; color: #fff; }
 @media (max-width: 760px) { .currency-pick { max-width: 90px; } }
+
+/* ===== LANGUAGES ===== */
+html.i18n-wait body { visibility: hidden; }
+.lang-pick { background: rgba(255,255,255,0.04); color: var(--text); border: 1px solid var(--border-light); border-radius: 8px; padding: 6px 8px; font: 600 13px Inter, sans-serif; cursor: pointer; max-width: 170px; }
+.lang-pick option { background: #111827; color: #fff; }
+.auth-card .lang-pick { display: block; margin: 0 0 14px auto; }
+[dir="rtl"] .auth-card .lang-pick { margin: 0 auto 14px 0; }
+[dir="rtl"] body { font-family: 'Inter', 'Segoe UI', Tahoma, 'Noto Naskh Arabic', sans-serif; }

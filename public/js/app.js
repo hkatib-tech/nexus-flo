@@ -72,6 +72,8 @@
     markSeg($('sizeSeg'), 'size', b.dataset.size); refresh();
   });
 
+  if (window.I18N) $('langHost').appendChild(I18N.picker());
+
   // ===== MONEY CHART =====
   const RANGES = { '1d': 864e5, '1w': 7 * 864e5, '1m': 30 * 864e5, all: Infinity };
   const chartRange = { portChart: 'all', setChart: 'all' };
@@ -209,7 +211,7 @@
   function renderAccount() {
     if (!me) return;
     const since = me.createdAt ? new Date(me.createdAt).toLocaleDateString([], { year: 'numeric', month: 'long', day: 'numeric' }) : '';
-    $('acctInfo').textContent = `Signed in as ${me.username}${since ? ` · member since ${since}` : ''}${me.remembered ? ' · remembered on this device for 30 days' : ''}.`;
+    $('acctInfo').innerHTML = `<span>Signed in as</span> <strong class="notranslate">${escapeHtml(me.username)}</strong>${since ? ` · <span>member since ${since}</span>` : ''}${me.remembered ? ' · <span>remembered on this device for 30 days</span>' : ''}`;
   }
   $('pwForm').addEventListener('submit', async e => {
     e.preventDefault();
