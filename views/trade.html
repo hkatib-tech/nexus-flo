@@ -74,8 +74,7 @@
             <button class="filter-tab active" data-filter="all">All</button>
             <button class="filter-tab" data-filter="day">📈 Day Trade</button>
             <button class="filter-tab" data-filter="long">🏦 Long Term</button>
-            <button class="filter-tab" data-filter="fav">★ Favorites</button>
-            <button class="filter-tab" data-filter="mine" title="Stocks you added from search or the AI">📋 My list</button>
+            <button class="filter-tab" data-filter="fav" title="Stocks you starred or found with search">★ Favorites</button>
           </div>
 
           <div class="stock-list" id="stockList">
@@ -200,8 +199,9 @@
         </div>
         <div class="panel sim-card">
           <h3>📈 Simulator</h3>
-          <p class="goal-muted">Test how your stocks (or any stocks) could do in the future, using how they really moved in the past. Nothing is bought.</p>
-          <button class="btn btn-primary btn-full simulate-btn" id="simulateBtn">Open simulator</button>
+          <p class="goal-muted">See where your stocks could be in 1 day or up to 100 years, using how they really moved in the past. Nothing is bought.</p>
+          <button class="btn btn-primary btn-full simulate-btn" id="simPortBtn">💼 Simulate my whole portfolio</button>
+          <button class="btn btn-outline btn-full" id="simulateBtn">🔎 Simulate other stocks</button>
         </div>
       </div>
       <div class="port-grid">
@@ -351,7 +351,12 @@
       <h2>📈 Simulate</h2>
       <form id="simForm" class="sim-form">
         <p class="goal-muted">See how an investment could play out, based on how the stocks really moved in the past. Nothing is bought: this is a practice run.</p>
-        <div class="sim-stocks">
+        <div class="seg sim-mode" id="simMode">
+          <button type="button" data-mode="portfolio">💼 My whole portfolio</button>
+          <button type="button" data-mode="pick">🔎 Pick stocks</button>
+        </div>
+        <div class="sim-port" id="simPort"></div>
+        <div class="sim-stocks" id="simPickBox">
           <div class="sim-row"><span class="goal-muted">Stocks (up to 5)</span><div id="simChips" class="sim-chips"></div></div>
           <div class="sim-row">
             <div class="sim-search-wrap">
@@ -362,12 +367,14 @@
           </div>
         </div>
         <div class="sim-row">
-          <label>Amount <span class="goal-input"><span class="cur-sym">$</span><input type="number" id="simAmount" value="500" min="1" /></span></label>
-          <label>For <span class="goal-input"><input type="number" id="simLength" value="2" min="0.5" max="520" step="0.5" /></span>
+          <label id="simAmountBox">Amount <span class="goal-input"><span class="cur-sym">$</span><input type="number" id="simAmount" value="500" min="1" /></span></label>
+          <label>For <span class="goal-input"><input type="number" id="simLength" value="2" min="0.5" step="any" /></span>
             <select id="simUnit" class="sim-select"><option value="hours">hours</option><option value="days">days</option><option value="weeks">weeks</option><option value="months">months</option><option value="years" selected>years</option></select>
           </label>
           <label>AI <select id="simAi" class="sim-select"></select></label>
         </div>
+        <label class="sim-events-opt"><input type="checkbox" id="simEvents" checked /> 🌍 Use real-world events: today's news about these stocks, plus surprise crashes, recessions, booms and company news</label>
+        <p class="goal-muted sim-range-note">Anything from 1 day to 100 years. (Hours = one trading day, minute by minute.)</p>
         <button class="btn btn-primary" id="simRun" type="submit">Run simulation</button>
         <div class="sim-error" id="simError"></div>
       </form>

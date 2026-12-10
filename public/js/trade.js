@@ -151,9 +151,9 @@ function buildSparkline(points, isUp) {
 function renderStocks() {
   const list = document.getElementById('stockList');
   const favs = new Set(state.favorites);
-  const visible = STOCKS.filter(s => activeFilter === 'all' || s.type === activeFilter || (activeFilter === 'mine' && s.added) || (activeFilter === 'fav' && favs.has(s.sym)));
+  const visible = STOCKS.filter(s => activeFilter === 'all' || s.type === activeFilter || (activeFilter === 'fav' && favs.has(s.sym)));
   if (!visible.length) {
-    list.innerHTML = `<div class="positions-empty">${activeFilter === 'fav' ? 'No favorites yet. Tap the ☆ next to a stock to add it here.' : activeFilter === 'mine' ? 'Stocks you find with search (or that the AI buys) show up here.' : 'Nothing here.'}</div>`;
+    list.innerHTML = `<div class="positions-empty">${activeFilter === 'fav' ? 'No favorites yet. Tap the ☆ next to a stock, or search for any stock, to add it here.' : 'Nothing here.'}</div>`;
     return;
   }
 
@@ -162,7 +162,7 @@ function renderStocks() {
     const hasLong  = !!state.positions[s.sym];
     const hasShort = !!state.shorts?.[s.sym];
     const isSelected = selected?.sym === s.sym;
-    const typeLabel = s.type === 'day' ? '📈 Day' : s.added ? '📋 My list' : '🏦 Long';
+    const typeLabel = s.type === 'day' ? '📈 Day' : s.added ? '🔍 Found' : '🏦 Long';
     const fav = favs.has(s.sym);
     return `
       <div class="stock-card ${isSelected ? 'selected' : ''}" data-sym="${s.sym}">
@@ -196,10 +196,25 @@ function renderStocks() {
   }));
 }
 
+// Favorites: tap ☆ on any stock. Stocks found with search are added to favorites too,
+// so they're still in the list next time. (Their names are kept in state.watchlist.)
+function addFavorite(sym, quiet) {
+  if (state.favorites.includes(sym)) return;
+  state.favorites.push(sym);
+  const s = STOCKS.find(x => x.sym === sym);
+  if (s?.added && !state.watchlist.some(w => w.sym === sym)) state.watchlist.push({ sym, name: s.name });
+  if (!quiet) showToast(`★ ${sym} added to favorites`, 'success');
+}
 function toggleFavorite(sym) {
   const i = state.favorites.indexOf(sym);
-  if (i >= 0) { state.favorites.splice(i, 1); showToast(`Removed ${sym} from favorites`); }
-  else { state.favorites.push(sym); showToast(`★ ${sym} added to favorites`, 'success'); }
+  if (i >= 0) {
+    state.favorites.splice(i, 1);
+    state.watchlist = state.watchlist.filter(w => w.sym !== sym);
+    // A searched stock you don't own leaves the list when you un-star it
+    const k = STOCKS.findIndex(x => x.sym === sym);
+    if (k >= 0 && STOCKS[k].added && !state.positions[sym] && !state.shorts[sym] && selected?.sym !== sym) STOCKS.splice(k, 1);
+    showToast(`Removed ${sym} from favorites`);
+  } else addFavorite(sym);
   saveState(); renderStocks();
 }
 
@@ -491,8 +506,6 @@ function addStock(sym, name, q) {
           signal: 'hold', points: [15,15,15,15,15,15,15,15,15], added: true };
     STOCKS.push(s);
     priceMap[sym] = s.price; changeMap[sym] = s.change;
-    // Remember it in "My list" so it's still there next time
-    if (!state.watchlist.some(w => w.sym === sym)) { state.watchlist.push({ sym, name: s.name }); state._dirty = true; }
   }
   if (q) applyQuote(s, q);
   return s;
@@ -738,6 +751,7 @@ tradeSearch.addEventListener('input', () => {
     searchResults.querySelectorAll('.search-row:not(.disabled)').forEach(row => row.addEventListener('click', () => {
       const r = data.results.find(x => x.symbol === row.dataset.sym);
       addStock(r.symbol, r.name, r.quote);
+      if (!state.favorites.includes(r.symbol)) { addFavorite(r.symbol, true); saveState(); showToast(`★ ${r.symbol} added to your favorites`, 'success'); }
       tradeSearch.value = ''; searchResults.style.display = 'none';
       selectStock(r.symbol);
       document.getElementById('tradePanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -780,8 +794,11 @@ async function init() {
   }
   // Start the money chart at the day the account was made
   if (!state.valueHistory.length) state.valueHistory.push({ t: me?.createdAt ? Date.parse(me.createdAt) : Date.now(), v: STARTING_CASH });
-  // Stocks saved in "My list"
-  state.watchlist.forEach(w => { if (!STOCKS.some(s => s.sym === w.sym)) addStock(w.sym, w.name, null); });
+  // Favorites found with search (the old "My list" entries become favorites too)
+  state.watchlist.forEach(w => {
+    if (!STOCKS.some(s => s.sym === w.sym)) addStock(w.sym, w.name, null);
+    if (!state.favorites.includes(w.sym)) { state.favorites.push(w.sym); state._dirty = true; }
+  });
   // Positions in stocks outside the default list (from search or the AI)
   Object.entries(state.positions).forEach(([sym, p]) => { if (!priceMap[sym]) { addStock(sym, sym, null); priceMap[sym] = p.avgPrice; changeMap[sym] = 0; } });
   Object.entries(state.shorts).forEach(([sym, p]) => { if (!priceMap[sym]) { addStock(sym, sym, null); priceMap[sym] = p.entryPrice; changeMap[sym] = 0; } });

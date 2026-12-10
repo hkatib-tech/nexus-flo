@@ -696,10 +696,92 @@ app.post('/api/chat', requireAuth, async (req, res) => {
 });
 
 // ===== SIMULATOR =====
+// ===== NEWS FOR THE SIMULATOR =====
+// Latest headlines per stock (Yahoo Finance), turned by Claude into a short outlook that nudges
+// the first ~6 months of the simulation. Cached for 30 minutes.
+const newsCache = new Map();
+async function fetchNews(symbol) {
+  const hit = newsCache.get(symbol);
+  if (hit && Date.now() - hit.t < 30 * 60_000) return hit.items;
+  let items = [];
+  try {
+    const raw = await httpGet(`https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(symbol)}&quotesCount=0&newsCount=6`);
+    items = (JSON.parse(raw).news || []).filter(n => n.title).slice(0, 6).map(n => ({
+      title: String(n.title).slice(0, 200), publisher: String(n.publisher || '').slice(0, 60),
+      link: /^https:\/\//.test(n.link || '') ? n.link : null,
+      time: n.providerPublishTime ? n.providerPublishTime * 1000 : null,
+    }));
+  } catch {}
+  newsCache.set(symbol, { t: Date.now(), items });
+  return items;
+}
+const outlookCache = new Map();
+async function newsOutlook(symbols) {
+  const news = {};
+  await Promise.all(symbols.map(async s => { news[s] = await fetchNews(s); }));
+  const withNews = symbols.filter(s => news[s].length);
+  const key = withNews.join(',');
+  let rated = {};
+  const hit = outlookCache.get(key);
+  if (hit && Date.now() - hit.t < 30 * 60_000) rated = hit.rated;
+  else if (anthropic && withNews.length) {
+    try {
+      const msg = await anthropic.beta.messages.create({
+        model: 'claude-opus-5-5', max_tokens: 1500,
+        output_config: { effort: 'low' },
+        betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+        system: 'You read recent news headlines about stocks and rate the short-term (next ~6 months) mood for each one. Be balanced and cautious: most news is noise, so most scores should be close to 0. Reply with JSON only, no other text: {"SYMBOL": {"sentiment": number from -1 (very bad news) to 1 (very good news), "risk": "low" | "normal" | "high", "summary": "one plain-English sentence about what is going on, for a beginner"}}',
+        messages: [{ role: 'user', content: withNews.map(s => `${s}:\n${news[s].map(n => `- ${n.title} (${n.publisher})`).join('\n')}`).join('\n\n') }],
+      });
+      if (msg.stop_reason !== 'refusal') {
+        const text = msg.content.filter(b => b.type === 'text').map(b => b.text).join('');
+        const json = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
+        for (const s of withNews) {
+          const r = json[s]; if (!r) continue;
+          const sentiment = Math.max(-1, Math.min(1, Number(r.sentiment) || 0));
+          const risk = ['low', 'normal', 'high'].includes(r.risk) ? r.risk : 'normal';
+          rated[s] = { sentiment: +sentiment.toFixed(2), risk, summary: String(r.summary || '').slice(0, 300) };
+        }
+        outlookCache.set(key, { t: Date.now(), rated });
+      }
+    } catch (e) { console.error('News outlook failed:', e?.status, e?.message); }
+  }
+  // sentiment -1..1 -> growth nudge of up to ±5% a year; risk -> how jumpy prices are
+  const outlook = {}, view = [];
+  for (const s of symbols) {
+    const r = rated[s];
+    if (r) outlook[s] = { drift: r.sentiment * 0.05, vol: { low: 0.85, normal: 1, high: 1.3 }[r.risk] };
+    view.push({ symbol: s, ...(r || {}), headlines: news[s].slice(0, 3) });
+  }
+  return { outlook, view };
+}
+
 app.post('/api/simulate', requireAuth, async (req, res) => {
-  const symbols = [...new Set((Array.isArray(req.body.symbols) ? req.body.symbols : [])
+  let symbols = [...new Set((Array.isArray(req.body.symbols) ? req.body.symbols : [])
     .map(x => String(x).toUpperCase().trim()).filter(x => /^[A-Z0-9.\-]{1,15}$/.test(x)))].slice(0, 5);
-  const amount = Math.max(1, Math.min(10_000_000, Number(req.body.amount) || 500));
+  let amount = Math.max(1, Math.min(10_000_000, Number(req.body.amount) || 500));
+  // "My whole portfolio": every stock the person holds, with the money really in it right now
+  let alloc = null, paid = null, holdingsInfo = null;
+  if (req.body.portfolio) {
+    const p = (await store.getPortfolio(req.user.id)) || NEW_PORTFOLIO();
+    const syms = [...new Set([...Object.keys(p.positions || {}), ...Object.keys(p.shorts || {})])].slice(0, 25);
+    if (!syms.length) return res.status(400).json({ error: 'You don\'t own any stocks yet. Buy some on the Market page first.' });
+    const quotes = {};
+    for (let i = 0; i < syms.length; i += 10) (await Promise.all(syms.slice(i, i + 10).map(fetchQuote))).forEach(q => { if (q.ok) quotes[q.symbol] = q.price; });
+    alloc = {}; amount = 0; paid = 0; holdingsInfo = [];
+    for (const sym of syms) {
+      const L = p.positions?.[sym], S = p.shorts?.[sym];
+      const longVal  = L ? L.shares * (quotes[sym] ?? L.avgPrice) : 0;
+      const shortVal = S ? S.shares * (quotes[sym] ?? S.entryPrice) : 0;
+      const fixed    = S ? S.collateral + S.shares * S.entryPrice : 0;   // a short gains when the price falls
+      alloc[sym] = { net: longVal - shortVal, fixed };
+      amount += longVal - shortVal + fixed;
+      paid += (L ? L.invested : 0) + (S ? S.collateral : 0);
+      holdingsInfo.push({ symbol: sym, value: +(longVal + (S ? fixed - shortVal : 0)).toFixed(2), paid: +((L ? L.invested : 0) + (S ? S.collateral : 0)).toFixed(2), short: !!S && !L });
+    }
+    if (!(amount > 0)) return res.status(400).json({ error: 'Your stocks are worth $0 right now, so there is nothing to simulate.' });
+    symbols = syms;
+  }
   const len    = Number(req.body.length) || 2;
   let interval = '1d', days;
   if (req.body.unit === 'hours') {
@@ -708,24 +790,31 @@ app.post('/api/simulate', requireAuth, async (req, res) => {
     days = Math.max(1, Math.min(5 * BARS_PER_DAY_5M, Math.round(len * 12)));
   } else {
     const unit = { days: 1, weeks: 5, months: 21, years: DAYS_PER_YEAR }[req.body.unit] || DAYS_PER_YEAR;
-    days = Math.max(1, Math.min(10 * DAYS_PER_YEAR, Math.round(len * unit)));
+    days = Math.max(1, Math.round(len * unit));
+    if (days > 100 * DAYS_PER_YEAR) return res.status(400).json({ error: 'The longest simulation is 100 years.' });
   }
   if (!symbols.length) return res.status(400).json({ error: 'Pick at least one stock to simulate.' });
 
   let sim;
-  try { sim = await runSimulation(httpGet, { symbols, amount, days, interval }); }
+  const events = req.body.events !== false;
+  let news = null;
+  if (events) { try { news = await newsOutlook(symbols); } catch {} }
+  try { sim = await runSimulation(httpGet, { symbols, amount, days, interval, alloc, events, outlook: news?.outlook }); }
   catch (e) { return res.status(400).json({ error: e.message || 'Could not run the simulation.' }); }
+
+  sim.news = news?.view || null;
+  if (alloc) { sim.portfolio = true; sim.paid = +paid.toFixed(2); sim.holdings = holdingsInfo; }
 
   // Short explanation from the AI the user picked (all five are available in Simulate),
   // if the plan has AI messages left today
   sim.ai = null;
   const plan = userPlan(req.user), used = usageToday(req.user);
   const aiId = AIS[req.body.ai] ? req.body.ai : 'long';
-  const span = interval === '5m' ? `${(days / 12).toFixed(days % 12 ? 2 : 0)} market hours in 5-minute steps` : `${days} trading days`;
+  const span = interval === '5m' ? `${(days / 12).toFixed(days % 12 ? 2 : 0)} market hours in 5-minute steps` : days >= DAYS_PER_YEAR ? `${+(days / DAYS_PER_YEAR).toFixed(1)} years (${days} trading days)` : `${days} trading days`;
   if (anthropic && (plan.dailyMessages == null || used < plan.dailyMessages)) {
     try {
-      const facts = `Simulated $${amount} split evenly across ${sim.stocks.map(s => `${s.symbol} (${s.name}; ${s.histAnnual != null ? `past growth ${s.histAnnual}%/yr, used ${s.usedAnnual}%/yr, ` : ''}yearly swings about ${s.volAnnual}%)`).join(', ')} for ${span}.
-Expected (middle) result: $${sim.expected}. Likely range (10th-90th percentile): $${sim.low} to $${sim.high}. Chance of ending with a profit: ${sim.profitChance}%. Chance of losing more than 20%: ${sim.bigLossChance}%. Based on ${sim.historyDays} real ${interval === '5m' ? '5-minute price bars' : 'days of prices'} since ${sim.historyFrom}.`;
+      const facts = `Simulated ${alloc ? `the user's whole portfolio, worth $${amount.toFixed(2)} now (they paid $${paid.toFixed(2)}), with their real amounts in` : `$${amount} split evenly across`} ${sim.stocks.map(s => `${s.symbol} (${s.name}; ${s.histAnnual != null ? `past growth ${s.histAnnual}%/yr, used ${s.usedAnnual}%/yr, ` : ''}yearly swings about ${s.volAnnual}%)`).join(', ')} for ${span}.
+Expected (middle) result: $${sim.expected}. Likely range (10th-90th percentile): $${sim.low} to $${sim.high}. Chance of ending with a profit: ${sim.profitChance}%. Chance of losing more than 20%: ${sim.bigLossChance}%.${sim.events?.length ? ` In this middle future these events happen: ${sim.events.map(e => `${e.name}${e.symbol ? ' for ' + e.symbol : ''} (${e.change}%)`).join(', ')}.` : ''}${sim.news?.some(n => n.summary) ? ` Recent news: ${sim.news.filter(n => n.summary).map(n => `${n.symbol}: ${n.summary}`).join(' ')}` : ''} Based on ${sim.historyDays} real ${interval === '5m' ? '5-minute price bars' : 'days of prices'} since ${sim.historyFrom}.`;
       const msg = await anthropic.beta.messages.create({
         model: 'claude-opus-5-5', max_tokens: 1500,
         output_config: { effort: 'low' },

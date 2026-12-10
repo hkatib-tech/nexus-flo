@@ -6,7 +6,8 @@
 // To stay realistic, the long-run growth rate is pulled halfway towards the stock
 // market's long-run average, so a stock that tripled recently isn't assumed to triple again.
 
-const PATHS = 1000;
+const PATHS = 1000;                 // fewer for very long runs so the server stays quick (see below)
+const MAX_WORK = 4e7;               // paths x days x stocks
 const MARKET_DRIFT = 0.08;          // ~8% a year, long-run stock market average
 const DAYS_PER_YEAR = 252;          // trading days
 const BARS_PER_DAY_5M = 78;         // 6.5 trading hours of 5-minute bars
@@ -17,6 +18,16 @@ const MODES = {
   '1d': { range: '10y', stepsPerYear: DAYS_PER_YEAR, block: 5, minHistory: 120 },
   '5m': { range: '60d', stepsPerYear: DAYS_PER_YEAR * BARS_PER_DAY_5M, block: 6, minHistory: 300 },
 };
+
+// Real-world style events added on top of the real price history (daily simulations only).
+// Rates are rough long-run frequencies; the size and length are picked at random in the ranges.
+const EVENT_TYPES = [
+  { name: 'Market crash',      emoji: '💥', perYear: 1 / 15, total: [-0.35, -0.20], len: [15, 60],   market: true },
+  { name: 'Recession',         emoji: '📉', perYear: 1 / 12, total: [-0.22, -0.10], len: [120, 250], market: true },
+  { name: 'Market boom',       emoji: '🚀', perYear: 1 / 8,  total: [0.08, 0.20],   len: [40, 120],  market: true },
+  { name: 'Big company news',  emoji: '📰', perYear: 0.6,    total: [-0.15, 0.15],  len: [1, 3],     market: false },
+];
+const rand = (a, b) => a + Math.random() * (b - a);
 
 const historyCache = new Map();     // symbol -> { t, data }
 
@@ -66,7 +77,10 @@ function tradingDates(n) {
   return out;
 }
 
-async function runSimulation(httpGet, { symbols, amount, days, interval = '1d' }) {
+// days = how many trading days to simulate. Long runs are recorded weekly (>10 years) or monthly (>50 years).
+// alloc (optional, "my whole portfolio" mode): { SYMBOL: { net, fixed } } where the stock part of the value is
+// net x (price change) and fixed doesn't move with the price (short collateral). Otherwise amount is split evenly.
+async function runSimulation(httpGet, { symbols, amount, days, interval = '1d', alloc = null, events = false, outlook = null }) {
   const mode = MODES[interval];
   const hist = [];
   for (const s of symbols) {
@@ -103,29 +117,71 @@ async function runSimulation(httpGet, { symbols, amount, days, interval = '1d' }
              volAnnual: +(sd * Math.sqrt(mode.stepsPerYear) * 100).toFixed(1) };
   });
 
-  // Run the futures. Each path: amount split evenly, every simulated day = a random real day.
+  // Today's news nudges the first months: growth (drift) and how jumpy prices are (vol)
+  const nudge = hist.map(h => outlook?.[h.symbol] || { drift: 0, vol: 1 });
+  const nudgeDays = interval === '1d' ? DAYS_PER_YEAR / 2 : Infinity;   // news fades after ~6 months
+  const useEvents = events && interval === '1d';
+
+  // How each stock's money starts. Even split, or the person's real portfolio.
+  const start = new Float64Array(nS).fill(amount / nS);
+  let fixed = 0;
+  if (alloc) {
+    fixed = amount;                       // stocks without price history just keep their value
+    hist.forEach((h, k) => { const a = alloc[h.symbol]; start[k] = a.net; fixed -= a.net; });
+  }
+
+  // Long runs: record one point per week or month, so the chart and the data stay a sensible size
+  const totalDays = days;
+  const stride = totalDays <= 10 * DAYS_PER_YEAR || interval !== '1d' ? 1 : totalDays <= 50 * DAYS_PER_YEAR ? 5 : 21;
+  const steps = Math.ceil(totalDays / stride);
+  const paths = Math.max(200, Math.min(PATHS, Math.floor(MAX_WORK / (totalDays * nS))));
+
+  // Run the futures. Every simulated day = a random real day.
   // Days are drawn in blocks of 5 so calm and stormy weeks stay together, like real markets.
-  const values = new Float32Array(PATHS * days);
-  for (let p = 0; p < PATHS; p++) {
-    const holdings = new Float64Array(nS).fill(amount / nS);
+  const values = new Float32Array(paths * steps);
+  const pathEvents = [];
+  const stepsPerYearNow = mode.stepsPerYear;
+  for (let p = 0; p < paths; p++) {
+    const holdings = Float64Array.from(start);
+    const evs = [], active = [];
     let block = 0, idx = 0;
-    for (let d = 0; d < days; d++) {
+    for (let d = 0; d < totalDays; d++) {
       if (block === 0) { idx = Math.floor(Math.random() * (nDays - mode.block)); block = mode.block; }
-      let total = 0;
-      for (let k = 0; k < nS; k++) {
-        holdings[k] *= Math.exp(rets[k][idx] + stats[k].adjust);
-        total += holdings[k];
+      if (useEvents) {
+        for (const t of EVENT_TYPES) {
+          if (Math.random() >= t.perYear / DAYS_PER_YEAR) continue;
+          if (t.market && active.some(a => a.t.market)) continue;      // one market-wide event at a time
+          const total = rand(...t.total), len = Math.round(rand(...t.len));
+          const k = t.market ? -1 : Math.floor(Math.random() * nS);
+          active.push({ t, k, left: len, daily: Math.log(1 + total) / len });
+          evs.push({ step: Math.floor(d / stride), name: t.name, emoji: t.emoji, symbol: k >= 0 ? stats[k].symbol : null, change: +(total * 100).toFixed(1), days: len });
+        }
       }
-      values[p * days + d] = total;
+      const early = d < nudgeDays;
+      for (let k = 0; k < nS; k++) {
+        let r = rets[k][idx] + stats[k].adjust;
+        if (early) r = r * nudge[k].vol + nudge[k].drift / stepsPerYearNow;
+        for (const a of active) if (a.k === -1 || a.k === k) r += a.daily;
+        holdings[k] *= Math.exp(r);
+      }
+      for (let i = active.length - 1; i >= 0; i--) if (--active[i].left <= 0) active.splice(i, 1);
+      if ((d + 1) % stride === 0 || d === totalDays - 1) {
+        let total = fixed;
+        for (let k = 0; k < nS; k++) total += holdings[k];
+        values[p * steps + Math.floor(d / stride)] = total;
+      }
       idx++; block--;
     }
+    pathEvents.push(evs);
   }
+  const PATHS_RUN = paths;
+  days = steps;
 
   // Percentiles for every day
   const p10 = [], p50 = [], p90 = [];
-  const col = new Float64Array(PATHS);
+  const col = new Float64Array(PATHS_RUN);
   for (let d = 0; d < days; d++) {
-    for (let p = 0; p < PATHS; p++) col[p] = values[p * days + d];
+    for (let p = 0; p < PATHS_RUN; p++) col[p] = values[p * days + d];
     col.sort();
     p10.push(+percentile(col, 0.10).toFixed(2));
     p50.push(+percentile(col, 0.50).toFixed(2));
@@ -133,19 +189,27 @@ async function runSimulation(httpGet, { symbols, amount, days, interval = '1d' }
   }
 
   // The path shown in the animation: the one that ends closest to the expected (median) value
-  const finals = Array.from({ length: PATHS }, (_, p) => values[p * days + days - 1]);
+  const finals = Array.from({ length: PATHS_RUN }, (_, p) => values[p * days + days - 1]);
   const median = p50[days - 1];
   let best = 0;
   finals.forEach((v, p) => { if (Math.abs(v - median) < Math.abs(finals[best] - median)) best = p; });
   const path = Array.from(values.subarray(best * days, best * days + days), v => +v.toFixed(2));
 
-  const profitChance = finals.filter(v => v > amount).length / PATHS;
-  const lossOver20 = finals.filter(v => v < amount * 0.8).length / PATHS;
+  // How often each kind of event showed up across all the futures
+  const eventOdds = useEvents ? EVENT_TYPES.filter(t => t.market).map(t => ({
+    name: t.name, emoji: t.emoji, chance: Math.round(pathEvents.filter(e => e.some(x => x.name === t.name)).length / PATHS_RUN * 100),
+  })) : null;
+  const profitChance = finals.filter(v => v > amount).length / PATHS_RUN;
+  const lossOver20 = finals.filter(v => v < amount * 0.8).length / PATHS_RUN;
 
   return {
     amount, days, symbols: stats.map(s => s.symbol), stocks: stats.map(({ mean, sd, adjust, ...pub }) => pub),
     interval, historyFrom: interval === '1d' ? common[0] : new Date(+common[0] * 1000).toISOString().slice(0, 10), historyDays: common.length,
-    dates: interval === '1d' ? tradingDates(days) : null,
+    dates: interval !== '1d' ? null : stride === 1 ? tradingDates(totalDays)
+      // long runs: spread 252 trading days over each calendar year so "100 years" ends 100 years from now
+      : Array.from({ length: steps }, (_, i) => new Date(Date.now() + Math.min((i + 1) * stride, totalDays) * 365.25 / DAYS_PER_YEAR * 864e5).toISOString().slice(0, 10)),
+    totalDays, stepDays: stride, paths: PATHS_RUN,
+    events: useEvents ? pathEvents[best] : null, eventOdds,
     labels: interval === '1d' ? null : marketTimes(days),
     path, p10, p50, p90,
     expected: median, low: p10[days - 1], high: p90[days - 1],

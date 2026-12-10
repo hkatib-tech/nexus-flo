@@ -902,3 +902,19 @@ button.user-pill:hover { border-color: var(--border-light); color: var(--text); 
 .trade-body .nav-inner { gap: 20px; }
 .panel .panel-header:has(.see-all) { display: flex; justify-content: space-between; align-items: center; }
 #recentTx .tx-what .goal-muted { display: none; }
+.sim-mode { margin: 12px 0 4px; }
+.sim-port { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+.sim-port-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.sim-range-note { font-size: calc(12px * var(--fs, 1)); margin: 6px 0 10px; }
+.sim-paid { margin: 4px 0 12px; color: var(--text-muted); }
+.sim-paid strong { color: var(--text); }
+#simPortBtn + #simulateBtn { margin-top: -4px; }
+.sim-events-opt { display: flex; gap: 8px; align-items: flex-start; font-size: calc(13px * var(--fs, 1)); color: var(--text-muted); margin: 10px 0 0; cursor: pointer; }
+.sim-events-opt input { margin-top: 3px; accent-color: var(--purple); }
+.sim-events, .sim-news { margin: 14px 0; padding: 14px 16px; background: var(--bg-card2); border: 1px solid var(--border); border-radius: 10px; font-size: calc(13px * var(--fs, 1)); }
+.sim-events ul, .sim-news ul { list-style: none; display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+.sim-news-item { padding: 8px 0; border-top: 1px solid var(--border); }
+.sim-news-item:first-of-type { border-top: none; }
+.sim-news-item p { margin: 2px 0; }
+.sim-news a { color: var(--purple-light); }
+.sim-news a:hover { text-decoration: underline; }
