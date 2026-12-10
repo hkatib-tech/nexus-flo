@@ -918,3 +918,13 @@ button.user-pill:hover { border-color: var(--border-light); color: var(--text); 
 .sim-news-item p { margin: 2px 0; }
 .sim-news a { color: var(--purple-light); }
 .sim-news a:hover { text-decoration: underline; }
+.mkt-status { font-size: calc(13px * var(--fs, 1)); padding: 8px 12px; border-radius: 10px; margin: 6px 0 10px; border: 1px solid var(--border); background: var(--bg-card2); color: var(--text-muted); }
+.mkt-status:empty { display: none; }
+.mkt-status.open { border-color: rgba(34,197,94,.3); }
+.mkt-status.ext { border-color: rgba(245,158,11,.35); }
+.mkt-status.closed { border-color: rgba(239,68,68,.3); }
+.page-head .mkt-status { display: inline-block; margin-top: 8px; }
+.position-item { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto auto; }
+.pos-right { text-align: right; }
+.pos-today { font-size: calc(11px * var(--fs, 1)); color: var(--text-faint); }
+.loading-price { color: var(--text-faint); }

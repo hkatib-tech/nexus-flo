@@ -42,7 +42,8 @@ STOCKS.forEach(s => { priceMap[s.sym] = s.price; changeMap[s.sym] = s.change; })
 function loadState() {
   return { cash: STARTING_CASH, positions: {}, shorts: {}, history: [], valueHistory: [], favorites: [], watchlist: [] };
 }
-let pricesLive = false;   // true once real prices have loaded (so the money chart isn't fed guesses)
+let pricesLive = false;
+const quoteInfo = {};      // latest quote per symbol (today's move, market session)   // true once real prices have loaded (so the money chart isn't fed guesses)
 
 // ===== TRANSACTIONS & MONEY HISTORY =====
 function logTx(type, sym, shares, price, amount, extra = {}) {
@@ -181,8 +182,8 @@ function renderStocks() {
         <div class="stock-signal ${s.signal}">${s.signal.toUpperCase()}</div>
         <div class="stock-chart">${buildSparkline(s.points, isUp)}</div>
         <div class="stock-price-col">
-          <span class="stock-price" id="price-${s.sym}">${fmt(price)}</span>
-          <span class="stock-change ${isUp?'up':'down'}" id="change-${s.sym}">${isUp?'+':''}${change.toFixed(2)}%</span>
+          ${s._realPrice ? `<span class="stock-price" id="price-${s.sym}">${fmt(price)}</span>
+          <span class="stock-change ${isUp?'up':'down'}" id="change-${s.sym}">${isUp?'+':''}${change.toFixed(2)}%</span>` : '<span class="stock-price loading-price">…</span>'}
         </div>
       </div>`;
   }).join('');
@@ -304,6 +305,7 @@ document.getElementById('executeBtn').addEventListener('click', () => {
   if (!selected) return;
   const amount = Cur.toUsd(parseFloat(document.getElementById('amountInput').value));
   if (!amount || amount <= 0) { showMsg('Enter a valid amount.', 'error'); return; }
+  if (!selected._realPrice) { showMsg('Waiting for the live price… try again in a second.', 'error'); fetchRealPrices(); return; }
   const price  = priceMap[selected.sym];
   const shares = amount / price;
 
@@ -370,6 +372,12 @@ function showMsg(msg, type) {
 }
 
 // ===== PORTFOLIO =====
+function todayTag(sym) {
+  const q = quoteInfo[sym];
+  if (!q) return `<span class="pos-today">${pricesLive ? 'no live price' : 'loading price…'}</span>`;
+  const when = q.session === 'pre' ? ' (pre-market)' : q.session === 'post' ? ' (after hours)' : '';
+  return `<span class="pos-today">today <span class="${q.change >= 0 ? 'up' : 'down'}">${q.change >= 0 ? '+' : ''}${q.change.toFixed(2)}%</span>${when}</span>`;
+}
 function renderPortfolio() {
   const list = document.getElementById('positionsList');
   const longs  = Object.keys(state.positions);
@@ -389,7 +397,8 @@ function renderPortfolio() {
         <div class="pos-logo" style="background:${stock?.color||'#6366f1'}">${sym.slice(0,2)}</div>
         <div class="pos-left">
           <div class="pos-sym-row"><span class="pos-sym">${sym}</span><span class="pos-type long-tag">LONG</span></div>
-          <span class="pos-shares">${pos.shares.toFixed(4)} sh · avg ${fmt(pos.avgPrice)}</span>
+          <span class="pos-shares">${pos.shares.toFixed(4)} sh · bought at ${fmt(pos.avgPrice)} · now ${fmt(price)}</span>
+          ${todayTag(sym)}
         </div>
         <div class="pos-right">
           <span class="pos-value">${fmt(curVal)}</span>
@@ -409,10 +418,11 @@ function renderPortfolio() {
         <div class="pos-logo" style="background:${stock?.color||'#ef4444'}">${sym.slice(0,2)}</div>
         <div class="pos-left">
           <div class="pos-sym-row"><span class="pos-sym">${sym}</span><span class="pos-type short-tag">SHORT</span></div>
-          <span class="pos-shares">${sho.shares.toFixed(4)} sh · entry ${fmt(sho.entryPrice)}</span>
+          <span class="pos-shares">${sho.shares.toFixed(4)} sh · shorted at ${fmt(sho.entryPrice)} · now ${fmt(price)}</span>
+          ${todayTag(sym)}
         </div>
         <div class="pos-right">
-          <span class="pos-value">${fmt(priceMap[sym])} now</span>
+          <span class="pos-value">${fmt(sho.collateral + pnl)}</span>
           <span class="pos-pnl ${pnlUp?'up':'down'}">${pnlUp?'+':''}${fmt(pnl)} (${pnlUp?'+':''}${pnlPct}%)</span>
         </div>
         <button class="pos-sell-btn cover-btn" data-sym="${sym}" data-type="short">Cover</button>
@@ -489,6 +499,7 @@ function signalFor(q) {
   return 'hold';
 }
 function applyQuote(s, q) {
+  quoteInfo[s.sym] = { change: q.change, session: q.session };
   priceMap[s.sym] = q.price; changeMap[s.sym] = q.change; s._realPrice = q.price;
   const pts = sparkToPoints(q.spark); if (pts) s.points = pts;
   if (s.added) s.signal = signalFor(q);
@@ -799,6 +810,9 @@ async function init() {
     if (!STOCKS.some(s => s.sym === w.sym)) addStock(w.sym, w.name, null);
     if (!state.favorites.includes(w.sym)) { state.favorites.push(w.sym); state._dirty = true; }
   });
+  // Until live prices arrive, value positions at what was paid (not the built-in sample prices)
+  Object.entries(state.positions).forEach(([sym, p]) => { priceMap[sym] = p.avgPrice; changeMap[sym] = 0; });
+  Object.entries(state.shorts).forEach(([sym, p]) => { priceMap[sym] = p.entryPrice; changeMap[sym] = 0; });
   // Positions in stocks outside the default list (from search or the AI)
   Object.entries(state.positions).forEach(([sym, p]) => { if (!priceMap[sym]) { addStock(sym, sym, null); priceMap[sym] = p.avgPrice; changeMap[sym] = 0; } });
   Object.entries(state.shorts).forEach(([sym, p]) => { if (!priceMap[sym]) { addStock(sym, sym, null); priceMap[sym] = p.entryPrice; changeMap[sym] = 0; } });

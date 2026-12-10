@@ -235,5 +235,35 @@
     if (page === 'settings') { drawChart('setChart'); renderTx(); renderAccount(); }
   }
 
+  // ===== US MARKET STATUS =====
+  // New York hours: pre-market 4:00-9:30, open 9:30-4:00 pm, after hours 4:00-8:00 pm, Mon-Fri (holidays not counted)
+  function nyParts(d) {
+    const f = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
+    const o = {}; f.formatToParts(d).forEach(p => { o[p.type] = p.value; });
+    return { wd: o.weekday, mins: +o.hour * 60 + +o.minute };
+  }
+  function nextOpen(now) {
+    // step forward minute by minute in 30-min chunks until NY says 9:30 on a weekday (fine for a label)
+    const t = new Date(now); t.setSeconds(0, 0);
+    for (let i = 0; i < 4 * 24 * 7; i++) {
+      const p = nyParts(t);
+      if (!['Sat', 'Sun'].includes(p.wd) && p.mins === 570) return t;
+      t.setMinutes(t.getMinutes() + (p.mins % 15 === 0 ? 15 : 15 - (p.mins % 15)));
+    }
+    return null;
+  }
+  function renderMarketStatus() {
+    const now = new Date(), { wd, mins } = nyParts(now), weekday = !['Sat', 'Sun'].includes(wd);
+    const open = nextOpen(now);
+    const opensTxt = open ? `opens ${open.toLocaleString([], { weekday: open.toDateString() === now.toDateString() ? undefined : 'long', hour: 'numeric', minute: '2-digit' })} your time` : '';
+    let cls, txt;
+    if (weekday && mins >= 570 && mins < 960) { cls = 'open'; txt = '🟢 US market is open. Prices move every few seconds.'; }
+    else if (weekday && mins >= 240 && mins < 570) { cls = 'ext'; txt = `🟡 Pre-market: prices move a little before the US market ${opensTxt}.`; }
+    else if (weekday && mins >= 960 && mins < 1200) { cls = 'ext'; txt = `🟡 After hours: prices move a little until 8 pm New York time. Market ${opensTxt}.`; }
+    else { cls = 'closed'; txt = `🔴 US market is closed, so prices (and your profit/loss) stay the same until it ${opensTxt}.`; }
+    document.querySelectorAll('[data-mkt]').forEach(el => { el.className = `mkt-status ${cls}`; el.textContent = txt; });
+  }
+  renderMarketStatus(); setInterval(renderMarketStatus, 60_000);
+
   window.App = { start: () => show(pageFromUrl(), location.hash.slice(1)), refresh, go };
 })();

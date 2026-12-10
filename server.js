@@ -484,7 +484,33 @@ async function fetchQuote(symbol) {
       spark: closes.slice(-30).map(c => +c.toFixed(2)),
       currency: meta.currency || 'USD',
       localPrice: meta.currency && meta.currency !== 'USD' ? +(+meta.regularMarketPrice).toFixed(2) : undefined,
+      session: 'regular',
     };
+    // Outside normal US hours, use the pre-market / after-hours price so numbers keep moving
+    const tp = meta.currentTradingPeriod, now = Date.now() / 1000;
+    if (tp?.regular && (meta.currency || 'USD') === 'USD') {
+      const inPre = tp.pre && now >= tp.pre.start && now < tp.pre.end;
+      const inPost = tp.post && now >= tp.post.start && now < tp.post.end;
+      const inRegular = now >= tp.regular.start && now < tp.regular.end;
+      q.session = inRegular ? 'regular' : inPre ? 'pre' : inPost ? 'post' : 'closed';
+      if (inPre || inPost) {
+        try {
+          const ext = JSON.parse(await httpGet(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1m&range=1d&includePrePost=true`)).chart.result[0];
+          const ts = ext.timestamp || [], c = ext.indicators.quote[0].close || [];
+          let i = c.length - 1; while (i >= 0 && c[i] == null) i--;
+          const from = inPre ? tp.pre.start : tp.post.start;
+          if (i >= 0 && ts[i] >= from) {
+            const extPrice = c[i];
+            // pre-market: compare with yesterday's close; after hours: today's close is still the day's move base
+            q.extPrice = +extPrice.toFixed(2);
+            q.regularPrice = q.price;
+            q.price = +extPrice.toFixed(2);
+            q.change = +(prev ? ((extPrice - prev) / prev) * 100 : 0).toFixed(2);
+            if (inPre) q.change = +(((extPrice - price) / price) * 100).toFixed(2);
+          }
+        } catch {}
+      }
+    }
   } catch {}
   quoteCache.set(symbol, { t: Date.now(), q });
   return q;
