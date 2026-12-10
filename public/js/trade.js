@@ -788,7 +788,17 @@ async function initUser() {
     if (!me.plan.ais.includes(currentAi)) currentAi = me.plan.ais[0];
     document.getElementById('userDisplayName').textContent = me.username;
     document.getElementById('userAvatar').textContent = me.username.slice(0, 1).toUpperCase();
-    if (me.isAdmin) document.getElementById('adminLink').style.display = '';
+    if (me.isAdmin) {
+      document.getElementById('adminLink').style.display = '';
+      document.getElementById('userDisplayName').insertAdjacentHTML('afterend', `<span class="admin-tag">${me.isOwner ? '👑' : '🛡️'}</span>`);
+      document.getElementById('adminLink').textContent = '🛡️ Admin tools';
+    }
+    if (me.tempPassword) {
+      const bar = document.createElement('div');
+      bar.className = 'temp-pw-bar';
+      bar.innerHTML = '🔑 You signed in with a temporary password from an admin. <a href="/settings" data-nav="settings">Change it now in Settings →</a>';
+      document.querySelector('.trade-container').prepend(bar);
+    }
     renderAiPicker(); renderAiHeader();
   } catch {}
 }

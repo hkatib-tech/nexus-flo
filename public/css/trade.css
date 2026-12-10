@@ -928,3 +928,6 @@ button.user-pill:hover { border-color: var(--border-light); color: var(--text); 
 .pos-right { text-align: right; }
 .pos-today { font-size: calc(11px * var(--fs, 1)); color: var(--text-faint); }
 .loading-price { color: var(--text-faint); }
+.admin-tag { font-size: calc(11px * var(--fs, 1)); font-weight: 700; color: var(--amber); }
+.temp-pw-bar { margin-bottom: 14px; padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(245,158,11,.4); background: rgba(245,158,11,.08); font-size: calc(14px * var(--fs, 1)); }
+.temp-pw-bar a { color: var(--purple-light); font-weight: 600; }

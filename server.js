@@ -64,8 +64,17 @@ const HASH_ROUNDS = 12;                         // bcrypt cost: slow on purpose 
 const REMEMBER_MS = 30 * 24 * 60 * 60 * 1000;   // "Remember me" keeps you signed in on that device for 30 days
 const SHORT_MS    = 12 * 60 * 60 * 1000;        // otherwise you're signed out after 12 hours (or when the browser closes)
 // Who can open /admin (comma-separated usernames). Set ADMIN_USERNAMES on Render to change it.
-const ADMINS = (process.env.ADMIN_USERNAMES || 'hassan').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
-const isAdmin = user => !!user && ADMINS.includes(user.id);
+// Roles: the OWNER (hassan) can do everything, including deleting accounts and choosing admins.
+// Admins (saved in the database, starting with sasa and con) can help people: see account details,
+// give a temporary password, unlock, sign out, reset a portfolio, change plan, and write support notes.
+const OWNER = (process.env.OWNER_USERNAME || 'hassan').toLowerCase();
+let ADMINS = new Set([OWNER, 'sasa', 'con', ...(process.env.ADMIN_USERNAMES || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean)]);
+const isOwner = user => !!user && user.id === OWNER;
+const isAdmin = user => !!user && ADMINS.has(user.id);
+async function loadAdmins() {
+  const saved = await store.getMeta('admins');
+  if (Array.isArray(saved)) ADMINS = new Set([OWNER, ...saved]);
+}
 const SESSION_SECRET = process.env.SESSION_SECRET || require('crypto').randomBytes(32).toString('hex');
 if (!process.env.SESSION_SECRET) console.log('SESSION_SECRET not set: using a random one (everyone is signed out on restart).');
 
@@ -253,6 +262,7 @@ app.post('/api/password', requireAuth, async (req, res) => {
   const bad = passwordProblem(pw, req.user.username);
   if (bad) return res.json({ error: bad });
   req.user.hash = await bcrypt.hash(pw, HASH_ROUNDS);
+  delete req.user.tempPassword;
   req.user.sv = (req.user.sv || 0) + 1;            // other devices get signed out
   await store.saveUser(req.user);
   startSession(req, req.user, req.session.remember); // this device stays signed in
@@ -263,7 +273,8 @@ app.get('/api/me', requireAuth, (req, res) => {
   res.json({
     username: req.user.username, userId: req.user.id, createdAt: req.user.createdAt,
     plan: userPlan(req.user), messagesUsedToday: usageToday(req.user),
-    isAdmin: isAdmin(req.user), remembered: !!req.session.remember,
+    isAdmin: isAdmin(req.user), isOwner: isOwner(req.user), remembered: !!req.session.remember,
+    tempPassword: !!req.user.tempPassword,
   });
 });
 
@@ -886,7 +897,7 @@ app.get('/api/leaderboard', requireAuth, async (req, res) => {
   if (!leaderboardCache || Date.now() - leaderboardCache.t > 60_000) leaderboardCache = { t: Date.now(), rows: await accountSummaries() };
   const rows = leaderboardCache.rows;
   const mine = rows.findIndex(r => r.id === req.user.id);
-  const pub = (r, i) => ({ rank: i + 1, username: r.username, value: r.value, returnPct: r.returnPct, trades: r.trades, you: r.id === req.user.id });
+  const pub = (r, i) => ({ rank: i + 1, username: r.username, value: r.value, returnPct: r.returnPct, trades: r.trades, you: r.id === req.user.id, admin: ADMINS.has(r.id), owner: r.id === OWNER });
   res.json({
     updated: leaderboardCache.t, total: rows.length,
     top: rows.slice(0, 50).map(pub),
@@ -894,15 +905,118 @@ app.get('/api/leaderboard', requireAuth, async (req, res) => {
   });
 });
 
-// Admin: see every account (passwords are never shown; only a one-way hash is stored)
+// ===== ADMIN TOOLS =====
+// Passwords are never shown to anyone: only a one-way bcrypt hash is stored.
+async function adminLog(admin, action, target, detail = '') {
+  const log = (await store.getMeta('admin_log')) || [];
+  log.push({ t: Date.now(), by: admin.username, action, target, detail: String(detail).slice(0, 200) });
+  await store.setMeta('admin_log', log.slice(-300));
+}
+function requireOwner(req, res, next) {
+  if (isOwner(req.user)) return next();
+  res.status(403).json({ error: 'Only the owner can do that.' });
+}
+async function targetUser(req, res) {
+  const u = await store.getUser(String(req.params.id).toLowerCase());
+  if (!u) { res.status(404).json({ error: 'No account with that username.' }); return null; }
+  // admins can't act on the owner, and only the owner can act on other admins
+  if (u.id !== req.user.id && (u.id === OWNER || (ADMINS.has(u.id) && !isOwner(req.user)))) {
+    res.status(403).json({ error: 'Only the owner can change another admin\'s account.' }); return null;
+  }
+  return u;
+}
+
 app.get('/api/admin/users', requireAdmin, async (req, res) => {
-  res.json({ users: await accountSummaries(), admins: ADMINS, storage: store.kind });
+  const users = await accountSummaries();
+  const raw = Object.fromEntries((await store.listUsers()).map(u => [u.id, u]));
+  users.forEach(u => {
+    u.role = u.id === OWNER ? 'owner' : ADMINS.has(u.id) ? 'admin' : 'user';
+    u.locked = !!loginByUser.blocked(u.id);
+    u.note = raw[u.id]?.note || '';
+    u.tempPassword = !!raw[u.id]?.tempPassword;
+  });
+  res.json({ users, admins: [...ADMINS], owner: OWNER, you: req.user.id, isOwner: isOwner(req.user), storage: store.kind,
+             log: ((await store.getMeta('admin_log')) || []).slice(-50).reverse() });
 });
-app.delete('/api/admin/users/:id', requireAdmin, async (req, res) => {
+
+// One account in detail: portfolio, recent trades
+app.get('/api/admin/users/:id', requireAdmin, async (req, res) => {
+  const u = await store.getUser(String(req.params.id).toLowerCase());
+  if (!u) return res.status(404).json({ error: 'No account with that username.' });
+  const p = (await store.getPortfolio(u.id)) || NEW_PORTFOLIO();
+  res.json({
+    username: u.username, id: u.id, plan: userPlan(u).name, createdAt: u.createdAt, lastLogin: u.lastLogin || null,
+    role: u.id === OWNER ? 'owner' : ADMINS.has(u.id) ? 'admin' : 'user', note: u.note || '',
+    locked: !!loginByUser.blocked(u.id), tempPassword: !!u.tempPassword, aiMessagesToday: usageToday(u),
+    cash: p.cash, positions: p.positions || {}, shorts: p.shorts || {}, favorites: p.favorites || [],
+    trades: (p.history || []).slice(-100).reverse(),
+  });
+});
+
+// Help someone who forgot their password: makes a one-time temporary password, signs them out everywhere.
+// Tell it to them privately; they should change it in Settings straight away.
+app.post('/api/admin/users/:id/temp-password', requireAdmin, async (req, res) => {
+  const u = await targetUser(req, res); if (!u) return;
+  const crypto = require('crypto');
+  const words = ['river','tiger','maple','comet','pixel','cobra','lemon','orbit','storm','delta','ember','falcon'];
+  const temp = words[crypto.randomInt(words.length)] + '-' + crypto.randomInt(1000, 9999) + '-' + crypto.randomBytes(2).toString('hex');
+  u.hash = await bcrypt.hash(temp, HASH_ROUNDS);
+  u.tempPassword = true;
+  u.sv = (u.sv || 0) + 1;
+  await store.saveUser(u);
+  loginByUser.clear(u.id);
+  await adminLog(req.user, 'temporary password', u.username);
+  res.json({ ok: true, tempPassword: temp });
+});
+app.post('/api/admin/users/:id/unlock', requireAdmin, async (req, res) => {
+  const u = await targetUser(req, res); if (!u) return;
+  loginByUser.clear(u.id);
+  await adminLog(req.user, 'unlocked sign-in', u.username);
+  res.json({ ok: true });
+});
+app.post('/api/admin/users/:id/signout', requireAdmin, async (req, res) => {
+  const u = await targetUser(req, res); if (!u) return;
+  u.sv = (u.sv || 0) + 1; await store.saveUser(u);
+  await adminLog(req.user, 'signed out everywhere', u.username);
+  res.json({ ok: true });
+});
+app.post('/api/admin/users/:id/reset-portfolio', requireAdmin, async (req, res) => {
+  const u = await targetUser(req, res); if (!u) return;
+  await store.savePortfolio(u.id, NEW_PORTFOLIO());
+  leaderboardCache = null;
+  await adminLog(req.user, 'reset portfolio', u.username);
+  res.json({ ok: true });
+});
+app.post('/api/admin/users/:id/plan', requireAdmin, async (req, res) => {
+  const u = await targetUser(req, res); if (!u) return;
+  if (!PLANS[req.body.plan]) return res.status(400).json({ error: 'Unknown plan' });
+  u.plan = req.body.plan; await store.saveUser(u);
+  await adminLog(req.user, 'changed plan', u.username, PLANS[req.body.plan].name);
+  res.json({ ok: true });
+});
+app.post('/api/admin/users/:id/note', requireAdmin, async (req, res) => {
+  const u = await store.getUser(String(req.params.id).toLowerCase());
+  if (!u) return res.status(404).json({ error: 'No account with that username.' });
+  u.note = String(req.body.note || '').slice(0, 1000); await store.saveUser(u);
+  await adminLog(req.user, 'support note', u.username);
+  res.json({ ok: true });
+});
+// Owner only: choose admins, delete accounts
+app.post('/api/admin/users/:id/role', requireAdmin, requireOwner, async (req, res) => {
+  const id = String(req.params.id).toLowerCase();
+  if (id === OWNER) return res.status(400).json({ error: 'The owner is always an admin.' });
+  if (req.body.admin) ADMINS.add(id); else ADMINS.delete(id);
+  await store.setMeta('admins', [...ADMINS].filter(x => x !== OWNER));
+  leaderboardCache = null;
+  await adminLog(req.user, req.body.admin ? 'made admin' : 'removed admin', id);
+  res.json({ ok: true, admins: [...ADMINS] });
+});
+app.delete('/api/admin/users/:id', requireAdmin, requireOwner, async (req, res) => {
   const id = String(req.params.id).toLowerCase();
   if (id === req.user.id) return res.status(400).json({ error: 'You can\'t delete your own account here.' });
   await store.deleteAccount(id);
   leaderboardCache = null;
+  await adminLog(req.user, 'deleted account', id);
   res.json({ ok: true });
 });
 
@@ -932,5 +1046,6 @@ app.use((err, req, res, next) => {
 
 store.init()
   .then(oneTimeAccountWipe)
+  .then(loadAdmins)
   .then(() => app.listen(PORT, () => console.log(`Nexus Flo running at http://localhost:${PORT} (saving to ${store.kind})`)))
   .catch(err => { console.error('Could not connect to the database:', err.message); process.exit(1); });

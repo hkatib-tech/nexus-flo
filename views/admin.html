@@ -16,6 +16,26 @@
     .adm-stats strong { font-size: calc(22px * var(--fs, 1)); display: block; }
     .adm-wrap { overflow-x: auto; }
     .adm-wrap > div { min-width: 980px; }
+    .adm-btn { background: var(--bg-card2); border: 1px solid var(--border-light); color: var(--text); border-radius: 8px; padding: 6px 10px; cursor: pointer; font: inherit; font-size: calc(12px * var(--fs, 1)); }
+    .adm-btn:hover { border-color: var(--purple); }
+    .adm-btn.danger { color: var(--red); border-color: rgba(239,68,68,.5); }
+    .role-tag { font-size: calc(11px * var(--fs, 1)); color: var(--amber); font-weight: 700; }
+    .adm-detail { margin-top: 16px; padding-bottom: 16px; scroll-margin-top: 90px; }
+    .adm-detail .panel-header { display: flex; justify-content: space-between; align-items: center; }
+    .adm-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 14px 18px; }
+    .adm-grid > div, .adm-section { display: flex; flex-direction: column; gap: 2px; font-size: calc(14px * var(--fs, 1)); }
+    .adm-section { padding: 8px 18px; }
+    .adm-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 18px; align-items: center; }
+    .adm-plan { display: flex; gap: 6px; align-items: center; font-size: calc(13px * var(--fs, 1)); }
+    .adm-plan select, .adm-section textarea { background: var(--bg); color: var(--text); border: 1px solid var(--border-light); border-radius: 8px; padding: 6px 8px; font: inherit; }
+    .adm-section textarea { margin: 4px 0 6px; resize: vertical; }
+    .adm-section .adm-btn { align-self: flex-start; }
+    .adm-temp { margin: 0 18px; }
+    .adm-temp:not(:empty) { padding: 12px 14px; border: 1px solid rgba(245,158,11,.4); border-radius: 10px; background: rgba(245,158,11,.08); }
+    .adm-temp code { font-size: calc(16px * var(--fs, 1)); font-weight: 700; user-select: all; }
+    .adm-trades { max-height: 260px; overflow-y: auto; font-size: calc(13px * var(--fs, 1)); }
+    .adm-log { margin-top: 16px; }
+    .adm-logrow { padding: 8px 18px; border-top: 1px solid var(--border); font-size: calc(13px * var(--fs, 1)); }
   </style>
 </head>
 <body class="trade-body">
@@ -24,38 +44,111 @@
     <div class="app-tabs"><a href="/market" class="app-tab">📊 Market</a><a href="/portfolio" class="app-tab">💼 Portfolio</a><a href="/leaderboard" class="app-tab">🏆 Leaderboard</a><span class="app-tab active">🛡️ Admin</span></div>
   </div></nav>
   <main class="trade-main"><div class="trade-container">
-    <div class="page-head"><h1>🛡️ All accounts</h1>
-      <p class="goal-muted">Only admins can open this page. Passwords are never stored as text, only as a scrambled one-way code (a bcrypt hash), so nobody, including you, can read them.</p></div>
+    <div class="page-head"><h1>🛡️ Admin tools</h1>
+      <p class="goal-muted" id="roleLine"></p>
+      <p class="goal-muted">Passwords are never stored as text, only as a scrambled one-way code, so nobody can read them. To help someone who forgot theirs, give them a <strong>temporary password</strong> and tell them privately.</p></div>
     <div class="panel adm-stats" id="stats"></div>
+    <div class="trade-search" style="margin-bottom:12px"><input type="text" id="find" placeholder="Find an account by username" autocomplete="off" style="flex:1;background:none;border:none;outline:none;color:var(--text);font:inherit" /></div>
     <div class="panel adm-wrap"><div id="list"><p class="goal-muted" style="padding:16px">Loading…</p></div></div>
+    <div class="panel adm-detail" id="detail" style="display:none"></div>
+    <div class="panel adm-log"><div class="panel-header"><h3>Admin activity</h3></div><div id="log"></div></div>
   </div></main>
   <div class="toast" id="toast"></div>
   <script src="/js/currency.js"></script>
   <script>
+    const $ = id => document.getElementById(id);
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const when = t => t ? new Date(t).toLocaleString([], { year:'numeric', month:'short', day:'numeric', hour:'numeric', minute:'2-digit' }) : '—';
+    const ROLE = { owner: '👑 Owner', admin: '🛡️ Admin', user: '' };
+    let data = null, open = null;
+    function toast(msg, type = '') { const t = $('toast'); t.textContent = msg; t.className = `toast show ${type}`; clearTimeout(toast.t); toast.t = setTimeout(() => t.className = 'toast', 4000); }
+    async function post(url, body, method = 'POST') {
+      const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) { toast(d.error || 'That didn\'t work.', 'error'); return null; }
+      return d;
+    }
     async function load() {
       const r = await fetch('/api/admin/users');
-      if (!r.ok) { document.getElementById('list').innerHTML = '<p style="padding:16px">Admins only.</p>'; return; }
-      const d = await r.json();
+      if (!r.ok) { $('list').innerHTML = '<p style="padding:16px">Admins only.</p>'; return; }
+      data = await r.json();
+      $('roleLine').textContent = data.isOwner ? 'You are the owner: you can do everything, including deleting accounts and choosing admins.' : 'You are an admin: you can help people with their accounts. Only the owner can delete accounts or change admins.';
       const today = Date.now() - 864e5;
-      document.getElementById('stats').innerHTML = `
-        <div><span class="goal-muted">Accounts</span><strong>${d.users.length}</strong></div>
-        <div><span class="goal-muted">Signed in last 24h</span><strong>${d.users.filter(u => u.lastLogin && Date.parse(u.lastLogin) > today).length}</strong></div>
-        <div><span class="goal-muted">New last 24h</span><strong>${d.users.filter(u => u.createdAt && Date.parse(u.createdAt) > today).length}</strong></div>
-        <div><span class="goal-muted">Total trades</span><strong>${d.users.reduce((s, u) => s + u.trades, 0)}</strong></div>
-        <div><span class="goal-muted">Saved in</span><strong style="font-size:15px">${esc(d.storage)}</strong></div>`;
-      document.getElementById('list').innerHTML =
-        `<div class="adm-row adm-head"><span>#</span><span>Username</span><span>Plan</span><span>Account value</span><span>Cash</span><span>Trades</span><span>Joined</span><span>Last sign-in</span><span></span></div>` +
-        (d.users.map((u, i) => `<div class="adm-row"><span>${i + 1}</span><strong>${esc(u.username)}${d.admins.includes(u.id) ? ' 🛡️' : ''}</strong><span>${esc(u.plan)}</span>
+      $('stats').innerHTML = `
+        <div><span class="goal-muted">Accounts</span><strong>${data.users.length}</strong></div>
+        <div><span class="goal-muted">Signed in last 24h</span><strong>${data.users.filter(u => u.lastLogin && Date.parse(u.lastLogin) > today).length}</strong></div>
+        <div><span class="goal-muted">New last 24h</span><strong>${data.users.filter(u => u.createdAt && Date.parse(u.createdAt) > today).length}</strong></div>
+        <div><span class="goal-muted">Total trades</span><strong>${data.users.reduce((s, u) => s + u.trades, 0)}</strong></div>
+        <div><span class="goal-muted">Admins</span><strong style="font-size:15px">${data.admins.map(esc).join(', ')}</strong></div>`;
+      renderList();
+      $('log').innerHTML = data.log.length ? data.log.map(l => `<div class="adm-logrow"><span class="goal-muted">${when(l.t)}</span> <strong>${esc(l.by)}</strong> ${esc(l.action)} <strong>${esc(l.target)}</strong> ${l.detail ? `<span class="goal-muted">(${esc(l.detail)})</span>` : ''}</div>`).join('') : '<p class="goal-muted" style="padding:12px 18px">Nothing yet.</p>';
+      if (open) showDetail(open);
+    }
+    function renderList() {
+      const q = $('find').value.trim().toLowerCase();
+      const users = data.users.filter(u => !q || u.id.includes(q));
+      $('list').innerHTML = `<div class="adm-row adm-head"><span>#</span><span>Username</span><span>Plan</span><span>Account value</span><span>Cash</span><span>Trades</span><span>Joined</span><span>Last sign-in</span><span></span></div>` +
+        (users.map((u, i) => `<div class="adm-row"><span>${i + 1}</span><strong>${esc(u.username)} <span class="role-tag">${ROLE[u.role]}</span>${u.locked ? ' <span class="down">🔒 locked</span>' : ''}${u.tempPassword ? ' <span class="goal-muted">· temp password</span>' : ''}</strong><span>${esc(u.plan)}</span>
           <span>${fmt(u.value)} <span class="${u.returnPct >= 0 ? 'up' : 'down'}">${u.returnPct >= 0 ? '+' : ''}${u.returnPct}%</span></span><span>${fmt(u.cash)}</span><span>${u.trades}</span>
           <span class="goal-muted">${when(u.createdAt)}</span><span class="goal-muted">${when(u.lastLogin)}</span>
-          <span>${d.admins.includes(u.id) ? '' : `<button class="adm-del" data-id="${esc(u.id)}" data-name="${esc(u.username)}">Delete</button>`}</span></div>`).join('')
-         || '<p class="goal-muted" style="padding:16px">No accounts yet.</p>');
-      document.querySelectorAll('.adm-del').forEach(b => b.addEventListener('click', async () => {
-        if (!confirm(`Delete the account "${b.dataset.name}" and its portfolio? This can't be undone.`)) return;
-        const res = await fetch('/api/admin/users/' + encodeURIComponent(b.dataset.id), { method: 'DELETE' });
-        if (res.ok) load(); else alert((await res.json().catch(() => ({}))).error || 'Could not delete.');
+          <span><button class="adm-btn" data-open="${esc(u.id)}">Manage</button></span></div>`).join('') || '<p class="goal-muted" style="padding:16px">No accounts found.</p>');
+      document.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => showDetail(b.dataset.open, true)));
+    }
+    $('find').addEventListener('input', renderList);
+
+    async function showDetail(id, scroll) {
+      open = id;
+      const r = await fetch('/api/admin/users/' + encodeURIComponent(id));
+      if (!r.ok) { $('detail').style.display = 'none'; open = null; return; }
+      const u = await r.json();
+      const canAct = u.id === data.you || u.role === 'user' || (data.isOwner && u.role !== 'owner');
+      const pos = [...Object.entries(u.positions).map(([s, p]) => `${esc(s)} · ${p.shares.toFixed(4)} sh (paid ${fmt(p.invested)})`), ...Object.entries(u.shorts).map(([s, p]) => `${esc(s)} · short ${p.shares.toFixed(4)} sh (${fmt(p.collateral)})`)];
+      $('detail').style.display = '';
+      $('detail').innerHTML = `
+        <div class="panel-header"><h3>${esc(u.username)} <span class="role-tag">${ROLE[u.role]}</span></h3><button class="adm-btn" id="closeDetail">✕ Close</button></div>
+        <div class="adm-grid">
+          <div><span class="goal-muted">Joined</span>${when(u.createdAt)}</div>
+          <div><span class="goal-muted">Last sign-in</span>${when(u.lastLogin)}</div>
+          <div><span class="goal-muted">Plan</span>${esc(u.plan)}</div>
+          <div><span class="goal-muted">Cash</span>${fmt(u.cash)}</div>
+          <div><span class="goal-muted">AI messages today</span>${u.aiMessagesToday}</div>
+          <div><span class="goal-muted">Sign-in</span>${u.locked ? '<span class="down">🔒 Locked (too many wrong passwords)</span>' : 'OK'}${u.tempPassword ? '<br><span class="goal-muted">Using a temporary password</span>' : ''}</div>
+        </div>
+        <div class="adm-section"><span class="goal-muted">Holdings</span><div>${pos.length ? pos.join('<br>') : 'None'}</div></div>
+        <div class="adm-section"><span class="goal-muted">Favorites</span><div>${u.favorites.length ? u.favorites.map(esc).join(', ') : 'None'}</div></div>
+        ${canAct ? `<div class="adm-actions">
+          <button class="adm-btn" data-act="temp-password">🔑 Give temporary password</button>
+          ${u.locked ? '<button class="adm-btn" data-act="unlock">🔓 Unlock sign-in</button>' : ''}
+          <button class="adm-btn" data-act="signout">↩ Sign out everywhere</button>
+          <button class="adm-btn" data-act="reset-portfolio">♻️ Reset portfolio to $10,000</button>
+          <label class="adm-plan">Plan <select id="planSel">${['starter','normal','pro','team'].map(p => `<option value="${p}" ${u.plan.toLowerCase() === p ? 'selected' : ''}>${p[0].toUpperCase() + p.slice(1)}</option>`).join('')}</select></label>
+          ${data.isOwner && u.role !== 'owner' ? `<button class="adm-btn" data-act="role">${u.role === 'admin' ? 'Remove admin' : '🛡️ Make admin'}</button>` : ''}
+          ${data.isOwner && u.id !== data.you ? '<button class="adm-btn danger" data-act="delete">🗑 Delete account</button>' : ''}
+        </div>` : '<p class="goal-muted">Only the owner can change another admin\'s account.</p>'}
+        <div class="adm-temp" id="tempOut"></div>
+        <div class="adm-section"><span class="goal-muted">Support notes (only admins see these)</span>
+          <textarea id="noteBox" rows="3" placeholder="e.g. Asked for help resetting password on Dec 10">${esc(u.note)}</textarea>
+          <button class="adm-btn" id="saveNote">Save note</button></div>
+        <div class="adm-section"><span class="goal-muted">Last ${u.trades.length} trades</span>
+          <div class="adm-trades">${u.trades.length ? u.trades.map(t => `<div>${when(t.t)} · <strong>${esc(t.type)}</strong> ${esc(t.sym || '')} ${t.amount != null ? fmt(t.amount) : ''}${t.pnl != null ? ` <span class="${t.pnl >= 0 ? 'up' : 'down'}">${t.pnl >= 0 ? '+' : ''}${fmt(t.pnl)}</span>` : ''}</div>`).join('') : 'No trades yet.'}</div></div>`;
+      if (scroll) $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      $('closeDetail').onclick = () => { open = null; $('detail').style.display = 'none'; };
+      $('saveNote').onclick = async () => { if (await post(`/api/admin/users/${encodeURIComponent(u.id)}/note`, { note: $('noteBox').value })) { toast('Note saved', 'success'); load(); } };
+      $('planSel')?.addEventListener('change', async e => { if (await post(`/api/admin/users/${encodeURIComponent(u.id)}/plan`, { plan: e.target.value })) { toast('Plan changed', 'success'); load(); } });
+      document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', async () => {
+        const act = b.dataset.act, base = `/api/admin/users/${encodeURIComponent(u.id)}`;
+        const ask = { 'temp-password': `Give ${u.username} a temporary password? Their old password stops working and they're signed out everywhere.`,
+          signout: `Sign ${u.username} out on every device?`, 'reset-portfolio': `Reset ${u.username}'s portfolio to $10,000? Their stocks and trades are removed.`,
+          role: u.role === 'admin' ? `Remove admin from ${u.username}?` : `Make ${u.username} an admin?`, delete: `Delete ${u.username} and their portfolio? This can't be undone.` }[act];
+        if (ask && !confirm(ask)) return;
+        const d = act === 'delete' ? await post(base, {}, 'DELETE') : act === 'role' ? await post(base + '/role', { admin: u.role !== 'admin' }) : await post(`${base}/${act}`);
+        if (!d) return;
+        if (act === 'temp-password') {
+          $('tempOut').innerHTML = `Temporary password for <strong>${esc(u.username)}</strong>: <code>${esc(d.tempPassword)}</code><br><span class="goal-muted">Shown only once. Tell them privately and ask them to change it in Settings → Account &amp; security.</span>`;
+          toast('Temporary password made', 'success'); load(); return;
+        }
+        if (act === 'delete') { open = null; $('detail').style.display = 'none'; }
+        toast('Done', 'success'); load();
       }));
     }
     load();
