@@ -53,71 +53,179 @@ const PLANS = {
 };
 
 // ===== USERS & PORTFOLIOS (see store.js) =====
-const NEW_PORTFOLIO = () => ({ cash: 10000, positions: {}, shorts: {} });
+const NEW_PORTFOLIO = () => ({ cash: 10000, positions: {}, shorts: {}, history: [], valueHistory: [], favorites: [], watchlist: [] });
 function userPlan(user) { return PLANS[user?.plan] || PLANS.starter; }
 function today() { return new Date().toISOString().slice(0, 10); }
 function usageToday(user) { return user?.usage?.date === today() ? user.usage.count : 0; }
 
+// ===== SECURITY SETTINGS =====
+const IS_PROD = process.env.NODE_ENV === 'production' || !!process.env.RENDER;
+const HASH_ROUNDS = 12;                         // bcrypt cost: slow on purpose so stolen hashes are hard to crack
+const REMEMBER_MS = 30 * 24 * 60 * 60 * 1000;   // "Remember me" keeps you signed in on that device for 30 days
+const SHORT_MS    = 12 * 60 * 60 * 1000;        // otherwise you're signed out after 12 hours (or when the browser closes)
+// Who can open /admin (comma-separated usernames). Set ADMIN_USERNAMES on Render to change it.
+const ADMINS = (process.env.ADMIN_USERNAMES || 'hassan').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
+const isAdmin = user => !!user && ADMINS.includes(user.id);
+const SESSION_SECRET = process.env.SESSION_SECRET || require('crypto').randomBytes(32).toString('hex');
+if (!process.env.SESSION_SECRET) console.log('SESSION_SECRET not set: using a random one (everyone is signed out on restart).');
+
 // ===== MIDDLEWARE =====
-app.use(express.json({ limit: '200kb' }));
+app.disable('x-powered-by');
+app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.set('trust proxy', 1);
-// Sign-in is kept in a signed cookie, so restarting the server doesn't sign anyone out.
+
+// Safer browser defaults on every response
+app.use((req, res, next) => {
+  res.set({
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'same-origin',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  });
+  if (IS_PROD) res.set('Strict-Transport-Security', 'max-age=15552000');
+  next();
+});
+
+// Block other websites from sending requests on a signed-in user's behalf
+app.use((req, res, next) => {
+  if (req.method === 'GET' || req.method === 'HEAD') return next();
+  const origin = req.get('origin');
+  if (origin) {
+    let host = null;
+    try { host = new URL(origin).host; } catch {}
+    if (host !== req.get('host')) return res.status(403).json({ error: 'Request blocked.' });
+  }
+  next();
+});
+
+// Sign-in is kept in a signed, http-only cookie (scripts on the page can't read it).
 app.use(cookieSession({
   name: 'nexus_session',
-  keys: [process.env.SESSION_SECRET || 'nexus-secret'],
-  maxAge: 30 * 24 * 60 * 60 * 1000,
+  keys: [SESSION_SECRET],
   sameSite: 'lax',
   httpOnly: true,
+  secure: IS_PROD,
 }));
+// "Remember me": the cookie lives 30 days on that device. Without it, it ends when the browser closes.
+app.use((req, res, next) => {
+  if (req.session?.remember) req.sessionOptions.maxAge = REMEMBER_MS;
+  next();
+});
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Signed in AND the account still exists (it can vanish if the data was wiped)
+function startSession(req, user, remember) {
+  req.session = {
+    userId: user.id, username: user.username, sv: user.sv || 0,
+    remember: !!remember, exp: Date.now() + (remember ? REMEMBER_MS : SHORT_MS),
+  };
+  if (remember) req.sessionOptions.maxAge = REMEMBER_MS;
+}
+
+// Signed in, not expired, not signed out everywhere, and the account still exists
 async function requireAuth(req, res, next) {
   try {
-    const user = req.session?.userId ? await store.getUser(req.session.userId) : null;
-    if (user) { req.user = user; return next(); }
+    const s = req.session;
+    const user = s?.userId ? await store.getUser(s.userId) : null;
+    if (user && (user.sv || 0) === (s.sv || 0) && (!s.exp || Date.now() < s.exp)) { req.user = user; return next(); }
     req.session = null;
     if (req.path.startsWith('/api/')) return res.status(401).json({ error: 'Your session ended. Please sign in again.', relogin: true });
     res.redirect('/login?expired=1');
   } catch (e) { next(e); }
 }
+function requireAdmin(req, res, next) {
+  requireAuth(req, res, () => {
+    if (isAdmin(req.user)) return next();
+    if (req.path.startsWith('/api/')) return res.status(403).json({ error: 'Admins only.' });
+    res.redirect('/market');
+  });
+}
+
+// ===== BRUTE-FORCE PROTECTION =====
+// Counts attempts in memory and makes people wait after too many.
+function rateLimiter(max, windowMs) {
+  const hits = new Map();
+  const entry = key => {
+    const now = Date.now();
+    let h = hits.get(key);
+    if (!h || now > h.reset) { h = { n: 0, reset: now + windowMs }; hits.set(key, h); }
+    if (hits.size > 10000) for (const [k, v] of hits) if (now > v.reset) hits.delete(k);
+    return h;
+  };
+  return {
+    // minutes left to wait, or 0 if allowed
+    blocked(key) { const h = entry(key); return h.n >= max ? Math.max(1, Math.ceil((h.reset - Date.now()) / 60000)) : 0; },
+    hit(key) { entry(key).n++; },
+    clear(key) { hits.delete(key); },
+  };
+}
+const loginByIp   = rateLimiter(30, 15 * 60 * 1000);  // 30 tries per 15 min from one network
+const loginByUser = rateLimiter(6,  15 * 60 * 1000);  // 6 wrong passwords per 15 min on one account
+const signupByIp  = rateLimiter(5,  60 * 60 * 1000);  // 5 new accounts per hour from one network
+const waitMsg = m => `Too many attempts. Please wait ${m} minute${m === 1 ? '' : 's'} and try again.`;
+
+const COMMON_PASSWORDS = new Set(['password','password1','password123','12345678','123456789','1234567890','qwerty123','qwertyuiop',
+  'iloveyou1','abc12345','11111111','00000000','letmein1','welcome1','admin123','football1','monkey123','dragon123','trading1','nexusflo1']);
+function passwordProblem(pw, username) {
+  if (typeof pw !== 'string' || pw.length < 8) return 'Password must be at least 8 characters.';
+  if (pw.length > 128) return 'Password is too long.';
+  if (!/[A-Za-z]/.test(pw) || !/[0-9]/.test(pw)) return 'Password needs at least one letter and one number.';
+  if (COMMON_PASSWORDS.has(pw.toLowerCase())) return 'That password is too common. Pick another one.';
+  if (username && pw.toLowerCase().includes(String(username).toLowerCase())) return 'Password can\'t contain your username.';
+  return null;
+}
+// Used when the username doesn't exist, so a wrong username takes as long as a wrong password
+const DUMMY_HASH = bcrypt.hashSync('not-a-real-password-1', HASH_ROUNDS);
 
 // ===== AUTH ROUTES =====
 app.get('/login', (req, res) => {
-  if (req.session?.userId) return res.redirect('/trade');
+  if (req.session?.userId) return res.redirect('/market');
   res.sendFile(path.join(__dirname, 'views', 'login.html'));
 });
 
 app.post('/auth/signup', async (req, res) => {
-  const { username, password, plan } = req.body;
+  const { password, plan, remember } = req.body;
+  const username = String(req.body.username || '').trim();
+  const wait = signupByIp.blocked(req.ip);
+  if (wait) return res.status(429).json({ error: waitMsg(wait) });
   if (!username || !password) return res.json({ error: 'Username and password required.' });
-  if (username.length < 3) return res.json({ error: 'Username must be at least 3 characters.' });
-  if (password.length < 6) return res.json({ error: 'Password must be at least 6 characters.' });
-
+  if (username.length < 3 || username.length > 20) return res.json({ error: 'Username must be 3 to 20 characters.' });
   if (!/^[A-Za-z0-9._-]+$/.test(username)) return res.json({ error: 'Username can only use letters, numbers, dots, dashes and underscores.' });
+  const bad = passwordProblem(password, username);
+  if (bad) return res.json({ error: bad });
   const key = username.toLowerCase();
   if (await store.getUser(key)) return res.json({ error: 'Username already taken.' });
 
-  const hash = await bcrypt.hash(password, 10);
-  await store.saveUser({ id: key, username, hash, plan: PLANS[plan] ? plan : 'starter', createdAt: new Date().toISOString() });
-
-  req.session.userId   = key;
-  req.session.username = username;
+  signupByIp.hit(req.ip);
+  const hash = await bcrypt.hash(password, HASH_ROUNDS);
+  const now = new Date().toISOString();
+  const user = { id: key, username, hash, sv: 0, plan: PLANS[plan] ? plan : 'starter', createdAt: now, lastLogin: now };
+  await store.saveUser(user);
+  await store.savePortfolio(key, NEW_PORTFOLIO());   // always start fresh
+  startSession(req, user, remember);
   res.json({ ok: true });
 });
 
 app.post('/auth/login', async (req, res) => {
-  const { username, password } = req.body;
-  const key  = String(username || '').toLowerCase();
-  const user = key && password ? await store.getUser(key) : null;
-  if (!user) return res.json({ error: 'Invalid username or password.' });
+  const { password, remember } = req.body;
+  const key = String(req.body.username || '').trim().toLowerCase();
+  const wait = loginByIp.blocked(req.ip) || (key && loginByUser.blocked(key));
+  if (wait) return res.status(429).json({ error: waitMsg(wait) });
+  if (!key || !password || typeof password !== 'string') return res.json({ error: 'Invalid username or password.' });
+  loginByIp.hit(req.ip);
 
-  const match = await bcrypt.compare(password, user.hash);
-  if (!match) return res.json({ error: 'Invalid username or password.' });
-
-  req.session.userId   = key;
-  req.session.username = user.username;
+  const user = await store.getUser(key);
+  const match = await bcrypt.compare(password, user?.hash || DUMMY_HASH);
+  if (!user || !match) {
+    loginByUser.hit(key);
+    return res.json({ error: 'Invalid username or password.' });
+  }
+  loginByUser.clear(key);
+  // Upgrade older, weaker hashes the next time the person signs in
+  if (bcrypt.getRounds(user.hash) < HASH_ROUNDS) user.hash = await bcrypt.hash(password, HASH_ROUNDS);
+  user.lastLogin = new Date().toISOString();
+  await store.saveUser(user);
+  startSession(req, user, remember);
   res.json({ ok: true });
 });
 
@@ -126,10 +234,36 @@ app.post('/auth/logout', (req, res) => {
   res.json({ ok: true });
 });
 
+// Sign out on every phone and computer (for example after using a shared computer)
+app.post('/auth/logout-everywhere', requireAuth, async (req, res) => {
+  req.user.sv = (req.user.sv || 0) + 1;
+  await store.saveUser(req.user);
+  req.session = null;
+  res.json({ ok: true });
+});
+
+app.post('/api/password', requireAuth, async (req, res) => {
+  const { current, next: pw } = req.body;
+  const wait = loginByUser.blocked(req.user.id);
+  if (wait) return res.status(429).json({ error: waitMsg(wait) });
+  if (typeof current !== 'string' || !(await bcrypt.compare(current, req.user.hash))) {
+    loginByUser.hit(req.user.id);
+    return res.json({ error: 'Your current password is wrong.' });
+  }
+  const bad = passwordProblem(pw, req.user.username);
+  if (bad) return res.json({ error: bad });
+  req.user.hash = await bcrypt.hash(pw, HASH_ROUNDS);
+  req.user.sv = (req.user.sv || 0) + 1;            // other devices get signed out
+  await store.saveUser(req.user);
+  startSession(req, req.user, req.session.remember); // this device stays signed in
+  res.json({ ok: true });
+});
+
 app.get('/api/me', requireAuth, (req, res) => {
   res.json({
-    username: req.user.username, userId: req.user.id,
+    username: req.user.username, userId: req.user.id, createdAt: req.user.createdAt,
     plan: userPlan(req.user), messagesUsedToday: usageToday(req.user),
+    isAdmin: isAdmin(req.user), remembered: !!req.session.remember,
   });
 });
 
@@ -151,16 +285,46 @@ app.post('/api/plan', requireAuth, async (req, res) => {
 });
 
 // ===== PORTFOLIO API =====
+const isNum = (x, min = -Infinity, max = Infinity) => typeof x === 'number' && isFinite(x) && x >= min && x <= max;
+const isSym = s => typeof s === 'string' && /^[A-Za-z0-9.\-=^]{1,20}$/.test(s);
+const TX_TYPES = new Set(['buy', 'sell', 'short', 'cover', 'reset']);
+// Only keep the fields we expect, with sane sizes, so nobody can stuff the database
+function cleanPortfolio(p) {
+  const out = { cash: p.cash, positions: {}, shorts: {}, history: [], valueHistory: [], favorites: [], watchlist: [] };
+  for (const [sym, x] of Object.entries(p.positions || {}).slice(0, 300)) {
+    if (isSym(sym) && x && isNum(x.shares, 0) && isNum(x.avgPrice, 0) && isNum(x.invested, 0))
+      out.positions[sym] = { shares: x.shares, avgPrice: x.avgPrice, invested: x.invested };
+  }
+  for (const [sym, x] of Object.entries(p.shorts || {}).slice(0, 300)) {
+    if (isSym(sym) && x && isNum(x.shares, 0) && isNum(x.entryPrice, 0) && isNum(x.collateral, 0))
+      out.shorts[sym] = { shares: x.shares, entryPrice: x.entryPrice, collateral: x.collateral };
+  }
+  if (Array.isArray(p.history)) out.history = p.history.slice(-5000).filter(t => t && TX_TYPES.has(t.type) && isNum(t.t, 0)).map(t => ({
+    t: t.t, type: t.type,
+    ...(isSym(t.sym) ? { sym: t.sym } : {}),
+    ...(isNum(t.shares, 0) ? { shares: t.shares } : {}),
+    ...(isNum(t.price, 0) ? { price: t.price } : {}),
+    ...(isNum(t.amount, -1e9, 1e9) ? { amount: t.amount } : {}),
+    ...(isNum(t.pnl, -1e9, 1e9) ? { pnl: t.pnl } : {}),
+    ...(typeof t.note === 'string' ? { note: t.note.slice(0, 40) } : {}),
+  }));
+  if (Array.isArray(p.valueHistory)) out.valueHistory = p.valueHistory.slice(-2000)
+    .filter(v => v && isNum(v.t, 0) && isNum(v.v, -1e9, 1e9)).map(v => ({ t: v.t, v: +v.v.toFixed(2) }));
+  if (Array.isArray(p.favorites)) out.favorites = [...new Set(p.favorites.filter(isSym))].slice(0, 300);
+  if (Array.isArray(p.watchlist)) out.watchlist = p.watchlist.filter(w => w && isSym(w.sym)).slice(0, 300)
+    .map(w => ({ sym: w.sym, name: typeof w.name === 'string' ? w.name.slice(0, 80) : w.sym }));
+  return out;
+}
+
 app.get('/api/portfolio', requireAuth, async (req, res) => {
   res.json((await store.getPortfolio(req.user.id)) || NEW_PORTFOLIO());
 });
 
 app.post('/api/portfolio', requireAuth, async (req, res) => {
   const p = req.body || {};
-  if (typeof p.cash !== 'number' || !isFinite(p.cash) || p.cash < 0 || p.cash > 10_000_000) {
-    return res.status(400).json({ error: 'Invalid portfolio' });
-  }
-  await store.savePortfolio(req.user.id, { cash: p.cash, positions: p.positions || {}, shorts: p.shorts || {} });
+  if (!isNum(p.cash, 0, 10_000_000)) return res.status(400).json({ error: 'Invalid portfolio' });
+  await store.savePortfolio(req.user.id, cleanPortfolio(p));
+  leaderboardCache = null;
   res.json({ ok: true });
 });
 
@@ -579,9 +743,72 @@ Expected (middle) result: $${sim.expected}. Likely range (10th-90th percentile):
   res.json(sim);
 });
 
+// ===== LEADERBOARD & ADMIN =====
+// Account value = cash + what the stocks are worth now (+/- open shorts), using live prices.
+async function accountSummaries() {
+  const users = await store.listUsers();
+  const rows = await Promise.all(users.map(async u => ({ u, p: (await store.getPortfolio(u.id)) || NEW_PORTFOLIO() })));
+  const syms = [...new Set(rows.flatMap(({ p }) => [...Object.keys(p.positions || {}), ...Object.keys(p.shorts || {})]))].slice(0, 400);
+  const prices = {};
+  for (let i = 0; i < syms.length; i += 10) {
+    (await Promise.all(syms.slice(i, i + 10).map(fetchQuote))).forEach(q => { if (q.ok) prices[q.symbol] = q.price; });
+  }
+  return rows.map(({ u, p }) => {
+    const longs  = Object.entries(p.positions || {}).reduce((s, [sym, x]) => s + x.shares * (prices[sym] ?? x.avgPrice), 0);
+    const shorts = Object.entries(p.shorts || {}).reduce((s, [sym, x]) => s + x.collateral + (x.entryPrice - (prices[sym] ?? x.entryPrice)) * x.shares, 0);
+    const value  = (p.cash ?? 10000) + longs + shorts;
+    return {
+      id: u.id, username: u.username, plan: userPlan(u).name, createdAt: u.createdAt, lastLogin: u.lastLogin || null,
+      value: +value.toFixed(2), cash: +(p.cash ?? 10000).toFixed(2), returnPct: +((value / 10000 - 1) * 100).toFixed(2),
+      positions: Object.keys(p.positions || {}).length + Object.keys(p.shorts || {}).length,
+      trades: (p.history || []).filter(t => t.type !== 'reset').length,
+    };
+  }).sort((a, b) => b.value - a.value);
+}
+
+let leaderboardCache = null;   // { t, rows }
+app.get('/api/leaderboard', requireAuth, async (req, res) => {
+  if (!leaderboardCache || Date.now() - leaderboardCache.t > 60_000) leaderboardCache = { t: Date.now(), rows: await accountSummaries() };
+  const rows = leaderboardCache.rows;
+  const mine = rows.findIndex(r => r.id === req.user.id);
+  const pub = (r, i) => ({ rank: i + 1, username: r.username, value: r.value, returnPct: r.returnPct, trades: r.trades, you: r.id === req.user.id });
+  res.json({
+    updated: leaderboardCache.t, total: rows.length,
+    top: rows.slice(0, 50).map(pub),
+    you: mine >= 0 ? pub(rows[mine], mine) : null,
+  });
+});
+
+// Admin: see every account (passwords are never shown; only a one-way hash is stored)
+app.get('/api/admin/users', requireAdmin, async (req, res) => {
+  res.json({ users: await accountSummaries(), admins: ADMINS, storage: store.kind });
+});
+app.delete('/api/admin/users/:id', requireAdmin, async (req, res) => {
+  const id = String(req.params.id).toLowerCase();
+  if (id === req.user.id) return res.status(400).json({ error: 'You can\'t delete your own account here.' });
+  await store.deleteAccount(id);
+  leaderboardCache = null;
+  res.json({ ok: true });
+});
+
+// One-time clean-up (asked for on Dec 10, 2026): delete every account made before this version.
+// Runs once; a marker in the database stops it from ever running again.
+async function oneTimeAccountWipe() {
+  const MARK = 'wipe_accounts_2026_12_10';
+  if (await store.getMeta(MARK)) return;
+  const users = await store.listUsers();
+  for (const u of users) await store.deleteAccount(u.id);
+  await store.setMeta(MARK, { at: new Date().toISOString(), deleted: users.map(u => u.username) });
+  console.log(`One-time clean-up: deleted ${users.length} old account(s).`);
+}
+
 // ===== PAGES =====
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'views', 'index.html')));
-app.get('/trade', requireAuth, (req, res) => res.sendFile(path.join(__dirname, 'views', 'trade.html')));
+// The signed-in app: one page file, four sections with their own web addresses
+const APP_PAGES = ['market', 'portfolio', 'leaderboard', 'settings'];
+APP_PAGES.forEach(p => app.get('/' + p, requireAuth, (req, res) => res.sendFile(path.join(__dirname, 'views', 'trade.html'))));
+app.get('/trade', (req, res) => res.redirect('/market' + (req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : '')));
+app.get('/admin', requireAdmin, (req, res) => res.sendFile(path.join(__dirname, 'views', 'admin.html')));
 
 app.use((err, req, res, next) => {
   console.error(err);
@@ -589,5 +816,6 @@ app.use((err, req, res, next) => {
 });
 
 store.init()
+  .then(oneTimeAccountWipe)
   .then(() => app.listen(PORT, () => console.log(`Nexus Flo running at http://localhost:${PORT} (saving to ${store.kind})`)))
   .catch(err => { console.error('Could not connect to the database:', err.message); process.exit(1); });

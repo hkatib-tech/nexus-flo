@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Nexus Flo — Trade</title>
+  <title>Nexus Flo</title>
+  <script src="/js/theme.js"></script>
   <link rel="stylesheet" href="/css/style.css" />
   <link rel="stylesheet" href="/css/trade.css" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -18,11 +19,10 @@
         <span class="logo-mark">N</span>
         <span class="logo-text">Nexus Flo</span>
       </a>
-      <div class="trade-nav-center">
-        <div class="paper-badge">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          Paper Trading Mode
-        </div>
+      <div class="app-tabs" id="appTabs">
+        <a href="/market" data-nav="market" class="app-tab">📊 Market</a>
+        <a href="/portfolio" data-nav="portfolio" class="app-tab">💼 Portfolio</a>
+        <a href="/leaderboard" data-nav="leaderboard" class="app-tab">🏆 Leaderboard</a>
       </div>
       <div class="nav-cta">
         <div class="cash-display">
@@ -31,12 +31,22 @@
         </div>
         <button class="plan-pill" id="planPill" title="Change plan">Starter</button>
         <button class="btn btn-ghost" id="goalBtn">🎯 Goal Planner</button>
-        <div class="user-pill" id="userPill">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-          <span id="userDisplayName">—</span>
+        <div class="profile-wrap">
+          <button class="user-pill" id="userPill" aria-haspopup="true" aria-expanded="false">
+            <span class="user-avatar" id="userAvatar">?</span>
+            <span id="userDisplayName">—</span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <div class="profile-menu" id="profileMenu">
+            <a href="/settings" data-nav="settings">⚙️ Settings</a>
+            <a href="/settings#transactions" data-nav="settings" data-hash="transactions">🧾 My transactions</a>
+            <a href="/settings#money" data-nav="settings" data-hash="money">📈 My money chart</a>
+            <a href="/leaderboard" data-nav="leaderboard">🏆 Leaderboard</a>
+            <a href="#" id="menuGoal">🎯 Goal Planner</a>
+            <a href="/admin" id="adminLink" style="display:none">🛡️ Admin: all accounts</a>
+            <button id="logoutBtn">↩ Sign out</button>
+          </div>
         </div>
-        <button class="btn btn-ghost" id="resetBtn">Reset</button>
-        <button class="btn btn-ghost" id="logoutBtn">Sign Out</button>
       </div>
     </div>
   </nav>
@@ -44,43 +54,9 @@
   <main class="trade-main">
     <div class="trade-container">
 
-      <!-- PORTFOLIO SUMMARY -->
-      <div class="portfolio-bar" id="portfolioBar">
-        <div class="portfolio-stat">
-          <span class="ps-label">Total Value</span>
-          <span class="ps-value" id="totalValue">$10,000.00</span>
-        </div>
-        <div class="portfolio-stat">
-          <span class="ps-label">Invested</span>
-          <span class="ps-value" id="investedValue">$0.00</span>
-        </div>
-        <div class="portfolio-stat">
-          <span class="ps-label">Total P&L</span>
-          <span class="ps-value" id="pnlValue">$0.00</span>
-        </div>
-        <div class="portfolio-stat">
-          <span class="ps-label">Open Positions</span>
-          <span class="ps-value" id="posCount">0</span>
-        </div>
-        <div class="portfolio-stat safelock-stat">
-          <div class="safelock-row">
-            <span class="ps-label">Safe Lock</span>
-            <label class="toggle-switch">
-              <input type="checkbox" id="safeLockToggle" />
-              <span class="toggle-slider"></span>
-            </label>
-          </div>
-          <div class="safelock-floor-wrap" id="safeLockFloorWrap">
-            <span class="safelock-label">Floor <span class="cur-sym">$</span></span>
-            <input type="number" id="safeLockFloor" class="safelock-input" value="9000" min="1" step="100" />
-            <span class="safelock-pct" id="safeLockPct"></span>
-          </div>
-        </div>
-      </div>
-
-      <!-- MAIN GRID -->
+    <!-- ================= MARKET ================= -->
+    <section class="page" data-page="market">
       <div class="trade-grid">
-
         <!-- LEFT: STOCKS -->
         <div class="stocks-col">
           <div class="col-header">
@@ -98,17 +74,15 @@
             <button class="filter-tab active" data-filter="all">All</button>
             <button class="filter-tab" data-filter="day">📈 Day Trade</button>
             <button class="filter-tab" data-filter="long">🏦 Long Term</button>
-            <button class="filter-tab" data-filter="mine">⭐ Added</button>
+            <button class="filter-tab" data-filter="fav">★ Favorites</button>
+            <button class="filter-tab" data-filter="mine" title="Stocks you added from search or the AI">📋 My list</button>
           </div>
 
           <div class="stock-list" id="stockList">
             <!-- rendered by JS -->
           </div>
         </div>
-
-        <!-- RIGHT: TRADE PANEL + POSITIONS -->
         <div class="side-col">
-
           <!-- TRADE PANEL -->
           <div class="panel" id="tradePanel">
             <div class="panel-empty" id="panelEmpty">
@@ -168,8 +142,70 @@
             </div>
           </div>
 
-          <!-- POSITIONS -->
-          <div class="panel positions-panel">
+
+          <a href="/portfolio" data-nav="portfolio" class="panel mini-port">
+            <span class="ps-label">Your account</span>
+            <strong id="miniTotal">$10,000.00</strong>
+            <span class="goal-muted" id="miniPos">0 open positions · see portfolio →</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= PORTFOLIO ================= -->
+    <section class="page" data-page="portfolio" hidden>
+      <div class="page-head"><h1>💼 Your portfolio</h1></div>
+      <!-- PORTFOLIO SUMMARY -->
+      <div class="portfolio-bar" id="portfolioBar">
+        <div class="portfolio-stat">
+          <span class="ps-label">Total Value</span>
+          <span class="ps-value" id="totalValue">$10,000.00</span>
+        </div>
+        <div class="portfolio-stat">
+          <span class="ps-label">Invested</span>
+          <span class="ps-value" id="investedValue">$0.00</span>
+        </div>
+        <div class="portfolio-stat">
+          <span class="ps-label">Total P&L</span>
+          <span class="ps-value" id="pnlValue">$0.00</span>
+        </div>
+        <div class="portfolio-stat">
+          <span class="ps-label">Open Positions</span>
+          <span class="ps-value" id="posCount">0</span>
+        </div>
+        <div class="portfolio-stat safelock-stat">
+          <div class="safelock-row">
+            <span class="ps-label">Safe Lock</span>
+            <label class="toggle-switch">
+              <input type="checkbox" id="safeLockToggle" />
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+          <div class="safelock-floor-wrap" id="safeLockFloorWrap">
+            <span class="safelock-label">Floor <span class="cur-sym">$</span></span>
+            <input type="number" id="safeLockFloor" class="safelock-input" value="9000" min="1" step="100" />
+            <span class="safelock-pct" id="safeLockPct"></span>
+          </div>
+        </div>
+      </div>
+      <div class="port-grid">
+        <div class="panel chart-card">
+          <div class="panel-header chart-head">
+            <h3>Your money over time</h3>
+            <div class="range-btns" data-chart="portChart">
+              <button data-range="1d">1D</button><button data-range="1w">1W</button><button data-range="1m">1M</button><button data-range="all" class="active">All</button>
+            </div>
+          </div>
+          <div class="chart-box"><canvas id="portChart"></canvas><div class="chart-tip" id="portChartTip"></div></div>
+        </div>
+        <div class="panel sim-card">
+          <h3>📈 Simulator</h3>
+          <p class="goal-muted">Test how your stocks (or any stocks) could do in the future, using how they really moved in the past. Nothing is bought.</p>
+          <button class="btn btn-primary btn-full simulate-btn" id="simulateBtn">Open simulator</button>
+        </div>
+      </div>
+      <div class="port-grid">
+        <div class="panel positions-panel">
             <div class="panel-header">
               <h3>Your Positions</h3>
             </div>
@@ -177,11 +213,73 @@
               <div class="positions-empty">No open positions yet.</div>
             </div>
           </div>
-
-          <button class="btn btn-primary btn-full simulate-btn" id="simulateBtn">📈 Simulate</button>
-
+        <div class="panel">
+          <div class="panel-header"><h3>Recent trades</h3><a href="/settings#transactions" data-nav="settings" data-hash="transactions" class="see-all">See all →</a></div>
+          <div id="recentTx"></div>
         </div>
       </div>
+    </section>
+
+    <!-- ================= LEADERBOARD ================= -->
+    <section class="page" data-page="leaderboard" hidden>
+      <div class="page-head"><h1>🏆 Leaderboard</h1><p class="goal-muted">Everyone starts with $10,000 of paper money. Ranked by total account value (cash + stocks at live prices).</p></div>
+      <div class="panel lb-you" id="lbYou"></div>
+      <div class="panel"><div id="lbTable" class="lb-table"><p class="goal-muted">Loading…</p></div></div>
+      <p class="goal-muted lb-note" id="lbNote"></p>
+    </section>
+
+    <!-- ================= SETTINGS ================= -->
+    <section class="page" data-page="settings" hidden>
+      <div class="page-head"><h1>⚙️ Settings</h1></div>
+      <div class="settings-grid">
+        <div class="panel set-card">
+          <h3>Appearance</h3>
+          <div class="set-row"><span>Theme</span>
+            <div class="seg" id="themeSeg"><button data-theme="dark">🌙 Dark</button><button data-theme="light">☀️ Light</button></div></div>
+          <div class="set-row"><span>Text size</span>
+            <div class="seg" id="sizeSeg"><button data-size="0.9">Small</button><button data-size="1">Normal</button><button data-size="1.15">Large</button><button data-size="1.3">Huge</button></div></div>
+          <div class="set-row"><span>Show money in</span><div id="currencyHost"></div></div>
+        </div>
+        <div class="panel set-card">
+          <h3>Account &amp; security</h3>
+          <p class="goal-muted" id="acctInfo"></p>
+          <form id="pwForm" class="pw-form">
+            <input type="password" id="pwCurrent" placeholder="Current password" autocomplete="current-password" required />
+            <input type="password" id="pwNew" placeholder="New password (8+ characters, a letter and a number)" autocomplete="new-password" required />
+            <button class="btn btn-outline" type="submit">Change password</button>
+          </form>
+          <button class="btn btn-ghost" id="logoutAllBtn">Sign out on all devices</button>
+        </div>
+      </div>
+
+      <div class="panel set-card" id="money">
+        <div class="panel-header chart-head">
+          <h3>📈 My money chart</h3>
+          <div class="range-btns" data-chart="setChart">
+            <button data-range="1d">1D</button><button data-range="1w">1W</button><button data-range="1m">1M</button><button data-range="all" class="active">All</button>
+          </div>
+        </div>
+        <div class="chart-box"><canvas id="setChart"></canvas><div class="chart-tip" id="setChartTip"></div></div>
+      </div>
+
+      <div class="panel set-card" id="transactions">
+        <div class="panel-header chart-head">
+          <h3>🧾 All my transactions <span class="goal-muted" id="txCount"></span></h3>
+          <div class="range-btns" id="txFilter">
+            <button data-tx="all" class="active">All</button><button data-tx="buy">Buys</button><button data-tx="sell">Sells</button><button data-tx="short">Shorts</button>
+          </div>
+        </div>
+        <div id="txTable" class="tx-table"></div>
+        <button class="btn btn-ghost" id="txMore" style="display:none">Show more</button>
+      </div>
+
+      <div class="panel set-card danger-card">
+        <h3>Reset paper money</h3>
+        <p class="goal-muted">Sell everything and start again with $10,000. Your transaction history is kept.</p>
+        <button class="btn btn-outline danger-btn" id="resetBtn">Reset to $10,000</button>
+      </div>
+    </section>
+
     </div>
   </main>
 
@@ -325,5 +423,6 @@
   <script src="/js/goal.js"></script>
   <script src="/js/trade.js"></script>
   <script src="/js/simulate-ui.js"></script>
+  <script src="/js/app.js"></script>
 </body>
 </html>

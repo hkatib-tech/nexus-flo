@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nexus Flo · Admin</title>
+  <script src="/js/theme.js"></script>
+  <link rel="stylesheet" href="/css/style.css" />
+  <link rel="stylesheet" href="/css/trade.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    .adm-row { display: grid; grid-template-columns: 40px minmax(0,1.3fr) 80px 120px 110px 70px 150px 150px 70px; gap: 10px; align-items: center; padding: 10px 18px; border-top: 1px solid var(--border); font-size: calc(13px * var(--fs, 1)); font-variant-numeric: tabular-nums; }
+    .adm-head { border-top: none; font-size: calc(11px * var(--fs, 1)); text-transform: uppercase; letter-spacing: .06em; color: var(--text-faint); }
+    .adm-del { background: none; border: 1px solid rgba(239,68,68,.5); color: var(--red); border-radius: 6px; padding: 3px 8px; cursor: pointer; font: inherit; font-size: calc(12px * var(--fs, 1)); }
+    .adm-stats { display: flex; gap: 24px; flex-wrap: wrap; padding: 16px 20px; margin-bottom: 16px; }
+    .adm-stats strong { font-size: calc(22px * var(--fs, 1)); display: block; }
+    .adm-wrap { overflow-x: auto; }
+    .adm-wrap > div { min-width: 980px; }
+  </style>
+</head>
+<body class="trade-body">
+  <nav class="nav scrolled"><div class="nav-inner">
+    <a href="/" class="logo"><span class="logo-mark">N</span><span class="logo-text">Nexus Flo</span></a>
+    <div class="app-tabs"><a href="/market" class="app-tab">📊 Market</a><a href="/portfolio" class="app-tab">💼 Portfolio</a><a href="/leaderboard" class="app-tab">🏆 Leaderboard</a><span class="app-tab active">🛡️ Admin</span></div>
+  </div></nav>
+  <main class="trade-main"><div class="trade-container">
+    <div class="page-head"><h1>🛡️ All accounts</h1>
+      <p class="goal-muted">Only admins can open this page. Passwords are never stored as text, only as a scrambled one-way code (a bcrypt hash), so nobody, including you, can read them.</p></div>
+    <div class="panel adm-stats" id="stats"></div>
+    <div class="panel adm-wrap"><div id="list"><p class="goal-muted" style="padding:16px">Loading…</p></div></div>
+  </div></main>
+  <div class="toast" id="toast"></div>
+  <script src="/js/currency.js"></script>
+  <script>
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const when = t => t ? new Date(t).toLocaleString([], { year:'numeric', month:'short', day:'numeric', hour:'numeric', minute:'2-digit' }) : '—';
+    async function load() {
+      const r = await fetch('/api/admin/users');
+      if (!r.ok) { document.getElementById('list').innerHTML = '<p style="padding:16px">Admins only.</p>'; return; }
+      const d = await r.json();
+      const today = Date.now() - 864e5;
+      document.getElementById('stats').innerHTML = `
+        <div><span class="goal-muted">Accounts</span><strong>${d.users.length}</strong></div>
+        <div><span class="goal-muted">Signed in last 24h</span><strong>${d.users.filter(u => u.lastLogin && Date.parse(u.lastLogin) > today).length}</strong></div>
+        <div><span class="goal-muted">New last 24h</span><strong>${d.users.filter(u => u.createdAt && Date.parse(u.createdAt) > today).length}</strong></div>
+        <div><span class="goal-muted">Total trades</span><strong>${d.users.reduce((s, u) => s + u.trades, 0)}</strong></div>
+        <div><span class="goal-muted">Saved in</span><strong style="font-size:15px">${esc(d.storage)}</strong></div>`;
+      document.getElementById('list').innerHTML =
+        `<div class="adm-row adm-head"><span>#</span><span>Username</span><span>Plan</span><span>Account value</span><span>Cash</span><span>Trades</span><span>Joined</span><span>Last sign-in</span><span></span></div>` +
+        (d.users.map((u, i) => `<div class="adm-row"><span>${i + 1}</span><strong>${esc(u.username)}${d.admins.includes(u.id) ? ' 🛡️' : ''}</strong><span>${esc(u.plan)}</span>
+          <span>${fmt(u.value)} <span class="${u.returnPct >= 0 ? 'up' : 'down'}">${u.returnPct >= 0 ? '+' : ''}${u.returnPct}%</span></span><span>${fmt(u.cash)}</span><span>${u.trades}</span>
+          <span class="goal-muted">${when(u.createdAt)}</span><span class="goal-muted">${when(u.lastLogin)}</span>
+          <span>${d.admins.includes(u.id) ? '' : `<button class="adm-del" data-id="${esc(u.id)}" data-name="${esc(u.username)}">Delete</button>`}</span></div>`).join('')
+         || '<p class="goal-muted" style="padding:16px">No accounts yet.</p>');
+      document.querySelectorAll('.adm-del').forEach(b => b.addEventListener('click', async () => {
+        if (!confirm(`Delete the account "${b.dataset.name}" and its portfolio? This can't be undone.`)) return;
+        const res = await fetch('/api/admin/users/' + encodeURIComponent(b.dataset.id), { method: 'DELETE' });
+        if (res.ok) load(); else alert((await res.json().catch(() => ({}))).error || 'Could not delete.');
+      }));
+    }
+    load();
+  </script>
+</body>
+</html>

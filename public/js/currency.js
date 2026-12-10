@@ -59,7 +59,7 @@
     // Show the currency symbol next to amount inputs
     document.querySelectorAll('.cur-sym').forEach(el => { el.textContent = Cur.symbol; });
     document.querySelectorAll('.cur-code').forEach(el => { el.textContent = code; });
-    const host = document.querySelector('.nav-cta');
+    const host = document.getElementById('currencyHost') || document.querySelector('.nav-cta');
     if (!host || document.getElementById('currencyPick')) return;
     const sel = document.createElement('select');
     sel.id = 'currencyPick';

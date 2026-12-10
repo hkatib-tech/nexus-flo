@@ -40,10 +40,38 @@ STOCKS.forEach(s => { priceMap[s.sym] = s.price; changeMap[s.sym] = s.change; })
 
 // ===== PERSISTENCE =====
 function loadState() {
-  return { cash: STARTING_CASH, positions: {}, shorts: {} };
+  return { cash: STARTING_CASH, positions: {}, shorts: {}, history: [], valueHistory: [], favorites: [], watchlist: [] };
+}
+let pricesLive = false;   // true once real prices have loaded (so the money chart isn't fed guesses)
+
+// ===== TRANSACTIONS & MONEY HISTORY =====
+function logTx(type, sym, shares, price, amount, extra = {}) {
+  state.history.push({ t: Date.now(), type, sym, shares, price, amount, ...extra });
+  if (state.history.length > 5000) state.history = state.history.slice(-5000);
+}
+// One point every 10 minutes while the site is open, plus one after every trade
+function recordValue(force) {
+  if (!pricesLive && !force) return false;
+  const v = getTotalValue(), now = Date.now(), last = state.valueHistory[state.valueHistory.length - 1];
+  if (!force && last && now - last.t < 10 * 60 * 1000) return false;
+  if (last && Math.abs(last.v - v) < 0.005 && now - last.t < 60 * 60 * 1000) return false;
+  state.valueHistory.push({ t: now, v: +v.toFixed(2) });
+  // Keep it small: thin out older points
+  if (state.valueHistory.length > 1800) {
+    const old = state.valueHistory.slice(0, 1200).filter((_, i) => i % 2 === 0);
+    state.valueHistory = old.concat(state.valueHistory.slice(1200));
+  }
+  return true;
+}
+function afterTrade() {
+  recordValue(true);
+  saveState();
+  renderPortfolio(); updateCashDisplay(); renderStocks();
+  if (window.App) App.refresh();
 }
 async function saveState() {
   if (!state.shorts) state.shorts = {};
+  if (window.App) App.refresh();
   await fetch('/api/portfolio', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(state) });
 }
 function loadSafeLock() {
@@ -56,7 +84,7 @@ if (!state.shorts) state.shorts = {};
 // ===== TOTALS =====
 function getTotalValue() {
   const longVal  = Object.entries(state.positions).reduce((s,[sym,p]) => s + p.shares * (priceMap[sym] || p.avgPrice), 0);
-  const shortPnl = Object.entries(state.shorts).reduce((s,[sym,p]) => s + (p.entryPrice - (priceMap[sym] || p.entryPrice)) * p.shares, 0);
+  const shortPnl = Object.entries(state.shorts).reduce((s,[sym,p]) => s + p.collateral + (p.entryPrice - (priceMap[sym] || p.entryPrice)) * p.shares, 0);
   return state.cash + longVal + shortPnl;
 }
 
@@ -66,16 +94,19 @@ function checkSafeLock() {
   if (!Object.keys(state.positions).length && !Object.keys(state.shorts).length) return;
   if (getTotalValue() < safeLock.floor) {
     // Close all longs
-    Object.entries(state.positions).forEach(([sym, p]) => { state.cash += p.shares * priceMap[sym]; });
+    Object.entries(state.positions).forEach(([sym, p]) => {
+      state.cash += p.shares * priceMap[sym];
+      logTx('sell', sym, p.shares, priceMap[sym], p.shares * priceMap[sym], { pnl: p.shares * priceMap[sym] - p.invested, note: 'Safe Lock' });
+    });
     // Cover all shorts
     Object.entries(state.shorts).forEach(([sym, p]) => {
       const pnl = (p.entryPrice - priceMap[sym]) * p.shares;
       state.cash += p.collateral + pnl;
+      logTx('cover', sym, p.shares, priceMap[sym], p.collateral + pnl, { pnl, note: 'Safe Lock' });
     });
     state.positions = {};
     state.shorts = {};
-    saveState();
-    renderPortfolio(); updateCashDisplay(); renderStocks();
+    afterTrade();
     showToast(`🔒 Safe Lock triggered — all positions closed at ${fmt(getTotalValue())}`, 'error');
   }
 }
@@ -119,16 +150,23 @@ function buildSparkline(points, isUp) {
 
 function renderStocks() {
   const list = document.getElementById('stockList');
-  const visible = STOCKS.filter(s => activeFilter === 'all' || s.type === activeFilter || (activeFilter === 'mine' && s.added));
+  const favs = new Set(state.favorites);
+  const visible = STOCKS.filter(s => activeFilter === 'all' || s.type === activeFilter || (activeFilter === 'mine' && s.added) || (activeFilter === 'fav' && favs.has(s.sym)));
+  if (!visible.length) {
+    list.innerHTML = `<div class="positions-empty">${activeFilter === 'fav' ? 'No favorites yet. Tap the ☆ next to a stock to add it here.' : activeFilter === 'mine' ? 'Stocks you find with search (or that the AI buys) show up here.' : 'Nothing here.'}</div>`;
+    return;
+  }
 
   list.innerHTML = visible.map(s => {
     const price = priceMap[s.sym], change = changeMap[s.sym], isUp = change >= 0;
     const hasLong  = !!state.positions[s.sym];
     const hasShort = !!state.shorts?.[s.sym];
     const isSelected = selected?.sym === s.sym;
-    const typeLabel = s.type === 'day' ? '📈 Day' : s.added ? '⭐ Added' : '🏦 Long';
+    const typeLabel = s.type === 'day' ? '📈 Day' : s.added ? '📋 My list' : '🏦 Long';
+    const fav = favs.has(s.sym);
     return `
       <div class="stock-card ${isSelected ? 'selected' : ''}" data-sym="${s.sym}">
+        <button class="fav-star ${fav ? 'on' : ''}" data-fav="${s.sym}" title="${fav ? 'Remove from favorites' : 'Add to favorites'}" aria-label="Favorite ${s.sym}">${fav ? '★' : '☆'}</button>
         <div class="stock-logo" style="background:${s.color}">${s.sym.slice(0,2)}</div>
         <div class="stock-info">
           <div class="stock-sym-row">
@@ -152,6 +190,17 @@ function renderStocks() {
   list.querySelectorAll('.stock-card').forEach(card => {
     card.addEventListener('click', () => selectStock(card.dataset.sym));
   });
+  list.querySelectorAll('.fav-star').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation();
+    toggleFavorite(b.dataset.fav);
+  }));
+}
+
+function toggleFavorite(sym) {
+  const i = state.favorites.indexOf(sym);
+  if (i >= 0) { state.favorites.splice(i, 1); showToast(`Removed ${sym} from favorites`); }
+  else { state.favorites.push(sym); showToast(`★ ${sym} added to favorites`, 'success'); }
+  saveState(); renderStocks();
 }
 
 // ===== SELECT =====
@@ -246,6 +295,7 @@ document.getElementById('executeBtn').addEventListener('click', () => {
   if (activeTab === 'buy') {
     if (amount > state.cash) { showMsg('Not enough cash.', 'error'); return; }
     buyStock(selected.sym, amount);
+    logTx('buy', selected.sym, shares, price, amount);
     showToast(`Bought ${shares.toFixed(4)} ${selected.sym} @ ${fmt(price)}`, 'success');
 
   } else if (activeTab === 'short') {
@@ -253,6 +303,7 @@ document.getElementById('executeBtn').addEventListener('click', () => {
     if (state.shorts[selected.sym]) { showMsg('Already have a short on this stock.', 'error'); return; }
     state.cash -= amount;
     state.shorts[selected.sym] = { shares, entryPrice: price, collateral: amount };
+    logTx('short', selected.sym, shares, price, amount);
     showToast(`Shorted ${shares.toFixed(4)} ${selected.sym} @ ${fmt(price)}`, 'success');
 
   } else if (activeTab === 'sell') {
@@ -264,6 +315,7 @@ document.getElementById('executeBtn').addEventListener('click', () => {
       if (amount > maxSell + 0.01) { showMsg(`Max: ${fmt(maxSell)}`, 'error'); return; }
       const sellShares = Math.min(shares, pos.shares);
       state.cash += sellShares * price;
+      logTx('sell', selected.sym, sellShares, price, sellShares * price, { pnl: sellShares * (price - pos.avgPrice) });
       pos.shares -= sellShares; pos.invested = pos.shares * pos.avgPrice;
       if (pos.shares < 0.0001) delete state.positions[selected.sym];
       showToast(`Sold ${sellShares.toFixed(4)} ${selected.sym} for ${fmt((sellShares*price))}`, 'success');
@@ -272,6 +324,7 @@ document.getElementById('executeBtn').addEventListener('click', () => {
       const pnl      = (sho.entryPrice - price) * sho.shares;
       const returned = sho.collateral + pnl;
       state.cash    += returned;
+      logTx('cover', selected.sym, sho.shares, price, returned, { pnl });
       delete state.shorts[selected.sym];
       const dir = pnl >= 0 ? '+' : '';
       showToast(`Covered ${selected.sym} — P&L: ${dir}${fmt(pnl)}`, pnl >= 0 ? 'success' : 'error');
@@ -280,12 +333,9 @@ document.getElementById('executeBtn').addEventListener('click', () => {
     }
   }
 
-  saveState();
   document.getElementById('amountInput').value = '';
   updateOrderSummary();
-  renderPortfolio();
-  updateCashDisplay();
-  renderStocks();
+  afterTrade();
 });
 
 function buyStock(sym, amount) {
@@ -367,8 +417,9 @@ function renderPortfolio() {
 function sellAll(sym) {
   const pos = state.positions[sym]; if (!pos) return;
   state.cash += pos.shares * priceMap[sym];
+  logTx('sell', sym, pos.shares, priceMap[sym], pos.shares * priceMap[sym], { pnl: pos.shares * priceMap[sym] - pos.invested });
   delete state.positions[sym];
-  saveState(); renderPortfolio(); updateCashDisplay(); renderStocks();
+  afterTrade();
   showToast(`Sold all ${sym}`, 'success');
 }
 
@@ -376,8 +427,9 @@ function coverShort(sym) {
   const sho = state.shorts[sym]; if (!sho) return;
   const pnl = (sho.entryPrice - priceMap[sym]) * sho.shares;
   state.cash += sho.collateral + pnl;
+  logTx('cover', sym, sho.shares, priceMap[sym], sho.collateral + pnl, { pnl });
   delete state.shorts[sym];
-  saveState(); renderPortfolio(); updateCashDisplay(); renderStocks();
+  afterTrade();
   const dir = pnl >= 0 ? '+' : '';
   showToast(`Covered ${sym} — P&L: ${dir}${fmt(pnl)}`, pnl >= 0 ? 'success' : 'error');
 }
@@ -405,6 +457,9 @@ function updateSummaryStats() {
 
 function updateCashDisplay() {
   document.getElementById('cashDisplay').textContent = `${fmt(state.cash)}`;
+  const n = Object.keys(state.positions).length + Object.keys(state.shorts || {}).length;
+  const mt = document.getElementById('miniTotal'); if (mt) mt.textContent = fmt(getTotalValue());
+  const mp = document.getElementById('miniPos'); if (mp) mp.textContent = `${n} open position${n === 1 ? '' : 's'} · see portfolio →`;
 }
 
 // ===== REAL PRICES =====
@@ -436,6 +491,8 @@ function addStock(sym, name, q) {
           signal: 'hold', points: [15,15,15,15,15,15,15,15,15], added: true };
     STOCKS.push(s);
     priceMap[sym] = s.price; changeMap[sym] = s.change;
+    // Remember it in "My list" so it's still there next time
+    if (!state.watchlist.some(w => w.sym === sym)) { state.watchlist.push({ sym, name: s.name }); state._dirty = true; }
   }
   if (q) applyQuote(s, q);
   return s;
@@ -446,7 +503,9 @@ async function fetchRealPrices() {
     const syms = [...new Set([...STOCKS.map(s => s.sym), ...Object.keys(state.positions), ...Object.keys(state.shorts || {})])];
     const data = await (await fetch('/api/quotes?symbols=' + syms.join(','))).json();
     syms.forEach(sym => { if (data[sym]) addStock(sym, data[sym].name, data[sym]); });
-    renderStocks(); updatePanelPrice(); renderPortfolio(); checkSafeLock();
+    pricesLive = true;
+    renderStocks(); updatePanelPrice(); renderPortfolio(); updateCashDisplay(); checkSafeLock();
+    if (recordValue(false) || state._dirty) { delete state._dirty; saveState(); }
   } catch {}
 }
 
@@ -476,12 +535,14 @@ function tickPrices() {
 }
 
 // ===== RESET =====
-document.getElementById('resetBtn').addEventListener('click', () => {
-  if (!confirm('Reset portfolio to $10,000?')) return;
-  state = { cash: STARTING_CASH, positions: {}, shorts: {} };
-  saveState(); renderPortfolio(); updateCashDisplay(); renderStocks();
+// (The button lives in Settings now)
+function resetPortfolio() {
+  const before = getTotalValue();
+  state.cash = STARTING_CASH; state.positions = {}; state.shorts = {};
+  logTx('reset', undefined, undefined, undefined, STARTING_CASH, { note: `Was ${fmt(before)}` });
+  afterTrade();
   showToast('Portfolio reset to $10,000', 'success');
-});
+}
 
 // ===== TOAST =====
 let toastTimer;
@@ -524,7 +585,7 @@ async function sendAiMessage() {
     const res = await fetch('/api/chat', {
       method: 'POST', headers: {'Content-Type':'application/json'},
       body: JSON.stringify({
-        message: text, ai: currentAi, portfolio: state,
+        message: text, ai: currentAi, portfolio: { cash: state.cash, positions: state.positions, shorts: state.shorts },
         prices: Object.fromEntries(STOCKS.filter(s=>priceMap[s.sym]).map(s=>[s.sym,{price:priceMap[s.sym],change:changeMap[s.sym]}]))
       })
     });
@@ -641,9 +702,10 @@ function autoInvest(g) {
   g.picks.forEach(p => {
     const s = addStock(p.symbol, p.name, null);
     if (!priceMap[p.symbol]) { priceMap[p.symbol] = p.price; changeMap[p.symbol] = 0; s._realPrice = p.price; }
-    buyStock(p.symbol, each);
+    const sh = buyStock(p.symbol, each);
+    logTx('buy', p.symbol, sh, priceMap[p.symbol], each, { note: `${g.ai.name} AI` });
   });
-  saveState(); renderPortfolio(); updateCashDisplay(); renderStocks(); fetchRealPrices();
+  afterTrade(); fetchRealPrices();
   closeModal('goalModal');
   showToast(`${g.ai.name} invested ${fmt(g.amount)} in ${g.picks.map(p => p.symbol).join(', ')}`, 'success');
 }
@@ -692,6 +754,8 @@ async function initUser() {
     config = await (await fetch('/api/config')).json();
     if (!me.plan.ais.includes(currentAi)) currentAi = me.plan.ais[0];
     document.getElementById('userDisplayName').textContent = me.username;
+    document.getElementById('userAvatar').textContent = me.username.slice(0, 1).toUpperCase();
+    if (me.isAdmin) document.getElementById('adminLink').style.display = '';
     renderAiPicker(); renderAiHeader();
   } catch {}
 }
@@ -709,11 +773,20 @@ async function init() {
     state.cash      = saved.cash      ?? STARTING_CASH;
     state.positions = saved.positions ?? {};
     state.shorts    = saved.shorts    ?? {};
+    state.history   = saved.history   ?? [];
+    state.valueHistory = saved.valueHistory ?? [];
+    state.favorites = saved.favorites ?? [];
+    state.watchlist = saved.watchlist ?? [];
   }
+  // Start the money chart at the day the account was made
+  if (!state.valueHistory.length) state.valueHistory.push({ t: me?.createdAt ? Date.parse(me.createdAt) : Date.now(), v: STARTING_CASH });
+  // Stocks saved in "My list"
+  state.watchlist.forEach(w => { if (!STOCKS.some(s => s.sym === w.sym)) addStock(w.sym, w.name, null); });
   // Positions in stocks outside the default list (from search or the AI)
   Object.entries(state.positions).forEach(([sym, p]) => { if (!priceMap[sym]) { addStock(sym, sym, null); priceMap[sym] = p.avgPrice; changeMap[sym] = 0; } });
   Object.entries(state.shorts).forEach(([sym, p]) => { if (!priceMap[sym]) { addStock(sym, sym, null); priceMap[sym] = p.entryPrice; changeMap[sym] = 0; } });
   renderStocks(); renderPortfolio(); updateCashDisplay(); initSafeLock();
+  if (window.App) App.start();
   fetchRealPrices();
   // Real prices every 15 seconds (no made-up in-between moves)
   setInterval(fetchRealPrices, 15000);

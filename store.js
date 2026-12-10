@@ -17,6 +17,12 @@ function fileStore() {
       try { return JSON.parse(fs.readFileSync(file(key), 'utf8')); } catch { return null; }
     },
     async set(key, value) { fs.writeFileSync(file(key), JSON.stringify(value)); },
+    async del(key) { try { fs.unlinkSync(file(key)); } catch {} },
+    async list(prefix) {
+      return fs.readdirSync(DATA_DIR).filter(f => f.startsWith(prefix) && f.endsWith('.json'))
+        .map(f => { try { return JSON.parse(fs.readFileSync(path.join(DATA_DIR, f), 'utf8')); } catch { return null; } })
+        .filter(Boolean);
+    },
     async init() {},
   };
 }
@@ -40,6 +46,12 @@ function pgStore(url) {
         [key, JSON.stringify(value)]
       );
     },
+    async del(key) { await pool.query('DELETE FROM kv WHERE key = $1', [key]); },
+    async list(prefix) {
+      const like = prefix.replace(/[\\%_]/g, m => '\\' + m) + '%';
+      const r = await pool.query('SELECT value FROM kv WHERE key LIKE $1', [like]);
+      return r.rows.map(x => x.value);
+    },
   };
 }
 
@@ -52,4 +64,8 @@ module.exports = {
   saveUser:      user => store.set(`user_${user.id}`, user),
   getPortfolio:  id => store.get(`portfolio_${id}`),
   savePortfolio: (id, p) => store.set(`portfolio_${id}`, p),
+  listUsers:     () => store.list('user_'),
+  deleteAccount: async id => { await store.del(`user_${id}`); await store.del(`portfolio_${id}`); },
+  getMeta:       key => store.get(`meta_${key}`),
+  setMeta:       (key, v) => store.set(`meta_${key}`, v),
 };
