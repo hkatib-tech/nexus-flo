@@ -139,7 +139,7 @@
       const r = await fetch('/api/admin/users');
       if (!r.ok) { $('list').innerHTML = '<p style="padding:16px">Admins only.</p>'; return; }
       data = await r.json();
-      $('roleLine').textContent = data.isOwner ? 'You are the owner: you can do everything, including deleting accounts and choosing admins.' : 'You are an admin: you can help people with their accounts. Only the owner can delete accounts or change admins.';
+      $('roleLine').textContent = data.isOwner ? 'You are the owner: you can do everything, including deleting accounts and choosing admins.' : data.canManageAdmins ? 'You are an admin who can also choose admins. Only the owner can delete accounts.' : 'You are an admin: you can help people with their accounts. Only the owner and sasa can choose admins, and only the owner can delete accounts.';
       const day = Date.now() - 864e5, U = data.users;
       const plans = {}; U.forEach(u => { plans[u.plan] = (plans[u.plan] || 0) + 1; });
       $('stats').innerHTML = `
@@ -251,9 +251,9 @@
           <button class="adm-btn" data-act="reset-portfolio">♻️ Reset portfolio to $10,000</button>
           <label class="adm-plan">Plan <select id="planSel">${['starter','normal','pro','team'].map(p => `<option value="${p}" ${u.plan.toLowerCase() === p ? 'selected' : ''}>${p[0].toUpperCase() + p.slice(1)}</option>`).join('')}</select></label>
           ${self ? '' : u.banned ? '<button class="adm-btn good" data-act="unban">✅ Unsuspend</button>' : '<button class="adm-btn danger" data-act="ban">⛔ Suspend account</button>'}
-          ${data.isOwner && u.role !== 'owner' ? `<button class="adm-btn" data-act="role">${u.role === 'admin' ? 'Remove admin' : '🛡️ Make admin'}</button>` : ''}
           ${data.isOwner && !self ? '<button class="adm-btn danger" data-act="delete">🗑 Delete account</button>' : ''}
         </div>` : '<p class="goal-muted" style="padding:0 18px">Only the owner can change another admin\'s account.</p>'}
+        ${data.canManageAdmins && u.role !== 'owner' && !self && (data.isOwner || u.id !== 'sasa') ? `<div class="adm-actions"><button class="adm-btn" data-act="role">${u.role === 'admin' ? 'Remove admin' : '🛡️ Make admin'}</button></div>` : ''}
         <div class="adm-temp" id="tempOut">${tempShown && tempShown.id === u.id ? tempShown.html : ''}</div>
         <div class="adm-section"><span class="goal-muted">Support notes (only admins see these)</span>
           <textarea id="noteBox" class="notranslate" rows="3" placeholder="e.g. Asked for help resetting password on Dec 10">${esc(u.note)}</textarea>

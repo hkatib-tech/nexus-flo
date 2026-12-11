@@ -71,6 +71,9 @@ const OWNER = (process.env.OWNER_USERNAME || 'hassan').toLowerCase();
 let ADMINS = new Set([OWNER, 'sasa', 'con', ...(process.env.ADMIN_USERNAMES || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean)]);
 const isOwner = user => !!user && user.id === OWNER;
 const isAdmin = user => !!user && ADMINS.has(user.id);
+// Who can make or remove admins: the owner and sasa (hassan asked for this on Dec 11). Others admins can't.
+const ADMIN_MANAGERS = new Set([OWNER, 'sasa']);
+const canManageAdmins = user => !!user && ADMIN_MANAGERS.has(user.id) && ADMINS.has(user.id);
 async function loadAdmins() {
   const saved = await store.getMeta('admins');
   if (Array.isArray(saved)) ADMINS = new Set([OWNER, ...saved]);
@@ -1018,7 +1021,7 @@ app.get('/api/admin/users', requireAdmin, async (req, res) => {
     u.banned = !!raw[u.id]?.banned;
     u.aiToday = usageToday(raw[u.id]);
   });
-  res.json({ users, admins: [...ADMINS], owner: OWNER, you: req.user.id, isOwner: isOwner(req.user), storage: store.kind, site: SITE,
+  res.json({ users, admins: [...ADMINS], owner: OWNER, you: req.user.id, isOwner: isOwner(req.user), canManageAdmins: canManageAdmins(req.user), storage: store.kind, site: SITE,
              log: ((await store.getMeta('admin_log')) || []).slice(-50).reverse() });
 });
 
@@ -1164,9 +1167,13 @@ app.post('/api/admin/money-all', requireAdmin, requireOwner, async (req, res) =>
   await adminLog(req.user, m.amount > 0 ? 'gave money to everyone' : 'took money from everyone', `${n} accounts`, `${m.amount > 0 ? '+' : ''}$${m.amount.toLocaleString('en-US')}${m.reason ? ' · ' + m.reason : ''}`);
   res.json({ ok: true, count: n });
 });
-app.post('/api/admin/users/:id/role', requireAdmin, requireOwner, async (req, res) => {
+app.post('/api/admin/users/:id/role', requireAdmin, async (req, res) => {
+  if (!canManageAdmins(req.user)) return res.status(403).json({ error: 'Only the owner and sasa can choose admins.' });
   const id = String(req.params.id).toLowerCase();
   if (id === OWNER) return res.status(400).json({ error: 'The owner is always an admin.' });
+  if (id === req.user.id) return res.status(400).json({ error: 'You can\'t change your own admin role.' });
+  if (ADMIN_MANAGERS.has(id) && !isOwner(req.user)) return res.status(403).json({ error: 'Only the owner can change that account\'s role.' });
+  if (!(await store.getUser(id))) return res.status(404).json({ error: 'No account with that username.' });
   if (req.body.admin) ADMINS.add(id); else ADMINS.delete(id);
   await store.setMeta('admins', [...ADMINS].filter(x => x !== OWNER));
   leaderboardCache = null;
