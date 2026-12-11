@@ -2,17 +2,17 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 :root {
-  --bg: #0a0b0f;
-  --bg-card: #111318;
-  --bg-card2: #15171e;
+  --bg: #07060a;
+  --bg-card: #100e16;
+  --bg-card2: #16131e;
   --border: rgba(255,255,255,0.07);
   --border-light: rgba(255,255,255,0.12);
   --text: #e2e8f0;
   --text-muted: #94a3b8;
   --text-faint: #4b5563;
-  --purple: #6366f1;
-  --purple-light: #818cf8;
-  --purple-dark: #4f46e5;
+  --purple: #8b3dff;
+  --purple-light: #a970ff;
+  --purple-dark: #6d28d9;
   --green: #22c55e;
   --red: #ef4444;
   --amber: #f59e0b;
@@ -70,7 +70,7 @@ ul { list-style: none; }
   background: var(--purple);
   color: #fff;
 }
-.btn-primary:hover { background: var(--purple-dark); transform: translateY(-1px); box-shadow: 0 4px 20px rgba(99,102,241,0.4); }
+.btn-primary:hover { background: var(--purple-dark); transform: translateY(-1px); box-shadow: 0 4px 20px rgba(139,61,255,0.4); }
 .btn-ghost { color: var(--text-muted); }
 .btn-ghost:hover { color: var(--text); }
 .btn-outline {
@@ -78,7 +78,7 @@ ul { list-style: none; }
   color: var(--text);
   background: transparent;
 }
-.btn-outline:hover { border-color: var(--purple-light); color: var(--purple-light); background: rgba(99,102,241,0.06); }
+.btn-outline:hover { border-color: var(--purple-light); color: var(--purple-light); background: rgba(139,61,255,0.06); }
 .btn-lg { padding: 14px 28px; font-size: calc(15px * var(--fs, 1)); border-radius: 10px; }
 .btn-full { width: 100%; justify-content: center; }
 
@@ -91,7 +91,7 @@ ul { list-style: none; }
   transition: background 0.3s, box-shadow 0.3s;
 }
 .nav.scrolled {
-  background: rgba(10,11,15,0.9);
+  background: rgba(7,6,10,0.88);
   backdrop-filter: blur(16px);
   box-shadow: 0 1px 0 var(--border);
 }
@@ -114,13 +114,10 @@ ul { list-style: none; }
 }
 .logo-mark {
   width: 34px; height: 34px;
-  background: linear-gradient(135deg, var(--purple), var(--purple-light));
-  border-radius: 8px;
-  display: grid;
-  place-items: center;
-  font-size: calc(16px * var(--fs, 1));
-  font-weight: 800;
-  color: #fff;
+  border-radius: 9px;
+  display: block;
+  flex-shrink: 0;
+  box-shadow: 0 0 0 1px rgba(169,112,255,0.35), 0 4px 18px rgba(139,61,255,0.35);
 }
 .nav-links {
   display: flex;
@@ -189,8 +186,8 @@ ul { list-style: none; }
   position: absolute;
   inset: 0;
   background-image:
-    linear-gradient(rgba(99,102,241,0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(99,102,241,0.05) 1px, transparent 1px);
+    linear-gradient(rgba(139,61,255,0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(139,61,255,0.05) 1px, transparent 1px);
   background-size: 60px 60px;
   mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, black 0%, transparent 100%);
 }
@@ -202,13 +199,13 @@ ul { list-style: none; }
 }
 .glow-1 {
   width: 500px; height: 400px;
-  background: rgba(99,102,241,0.15);
+  background: rgba(139,61,255,0.15);
   top: -100px; left: 50%;
   transform: translateX(-70%);
 }
 .glow-2 {
   width: 300px; height: 300px;
-  background: rgba(34,197,94,0.08);
+  background: rgba(192,132,252,0.10);
   top: 100px; right: 10%;
 }
 
@@ -221,8 +218,8 @@ ul { list-style: none; }
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: rgba(99,102,241,0.1);
-  border: 1px solid rgba(99,102,241,0.3);
+  background: rgba(139,61,255,0.1);
+  border: 1px solid rgba(139,61,255,0.3);
   color: var(--purple-light);
   font-size: calc(13px * var(--fs, 1));
   font-weight: 500;
@@ -249,7 +246,7 @@ ul { list-style: none; }
   margin-bottom: 20px;
 }
 .gradient-text {
-  background: linear-gradient(135deg, var(--purple-light), #a78bfa, #60a5fa);
+  background: linear-gradient(135deg, var(--purple-light), #d8b4fe 60%, #ffffff);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -284,7 +281,7 @@ ul { list-style: none; }
   border-bottom: none;
   border-radius: 16px 16px 0 0;
   overflow: hidden;
-  box-shadow: var(--shadow-lg), 0 0 0 1px rgba(99,102,241,0.1);
+  box-shadow: var(--shadow-lg), 0 0 0 1px rgba(139,61,255,0.1);
   max-width: 800px;
   margin: 0 auto;
 }
@@ -349,8 +346,8 @@ ul { list-style: none; }
   align-items: flex-start;
   gap: 10px;
   padding: 14px 20px;
-  background: rgba(99,102,241,0.06);
-  border-top: 1px solid rgba(99,102,241,0.15);
+  background: rgba(139,61,255,0.06);
+  border-top: 1px solid rgba(139,61,255,0.15);
   font-size: calc(13px * var(--fs, 1));
   color: var(--text-muted);
   line-height: 1.5;
@@ -410,7 +407,7 @@ ul { list-style: none; }
   place-items: center;
   margin-bottom: 18px;
 }
-.feature-icon.purple { background: rgba(99,102,241,0.12); color: var(--purple-light); }
+.feature-icon.purple { background: rgba(139,61,255,0.12); color: var(--purple-light); }
 .feature-icon.blue   { background: rgba(59,130,246,0.12); color: var(--blue); }
 .feature-icon.green  { background: rgba(34,197,94,0.12);  color: var(--green); }
 .feature-icon.orange { background: rgba(245,158,11,0.12); color: var(--amber); }
@@ -457,7 +454,7 @@ ul { list-style: none; }
   font-size: 3rem;
   font-weight: 800;
   color: transparent;
-  -webkit-text-stroke: 1px rgba(99,102,241,0.3);
+  -webkit-text-stroke: 1px rgba(139,61,255,0.3);
   line-height: 1;
 }
 .step-body h3 { font-size: calc(17px * var(--fs, 1)); font-weight: 700; margin-bottom: 8px; }
@@ -551,7 +548,7 @@ ul { list-style: none; }
 .pricing-card:hover { border-color: var(--border-light); }
 .pricing-card--featured {
   border-color: var(--purple);
-  background: linear-gradient(135deg, rgba(99,102,241,0.05), var(--bg-card));
+  background: linear-gradient(135deg, rgba(139,61,255,0.05), var(--bg-card));
 }
 .pricing-badge {
   position: absolute;
@@ -598,7 +595,7 @@ ul { list-style: none; }
 }
 .glow-cta {
   width: 400px; height: 300px;
-  background: rgba(99,102,241,0.12);
+  background: rgba(139,61,255,0.12);
   top: -100px; left: 50%;
   transform: translateX(-50%);
 }
@@ -788,24 +785,37 @@ a, button, .btn { -webkit-tap-highlight-color: transparent; }
   .cta-card h2 { overflow-wrap: anywhere; }
 }
 
-/* ===== Background swirl (brand logo watermark) =====
-   Fills the screen exactly (inset: 0), so it never makes the page scroll sideways. */
+/* ===== Brand background =====
+   Soft purple glow taken from the swirl logo. Fills the screen exactly, so no sideways scroll. */
 body::before {
   content: '';
   position: fixed;
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: url('/img/swirl-dark.webp') no-repeat;
-  background-size: min(105vmin, 860px);
-  background-position: right -14vmin center;
-  opacity: 0.07;
+  background:
+    radial-gradient(55% 45% at 88% -5%, rgba(139,61,255,0.18), transparent 70%),
+    radial-gradient(45% 40% at -5% 105%, rgba(192,132,252,0.10), transparent 70%);
 }
-[dir="rtl"] body::before { background-position: left -14vmin center; }
-[data-theme="light"] body::before { background-image: url('/img/swirl-light.webp'); opacity: 0.06; }
-@media (max-width: 760px) {
-  body::before { background-size: 120vmin; background-position: right -30vmin center; opacity: 0.08; }
-  [dir="rtl"] body::before { background-position: left -30vmin center; }
-  [data-theme="light"] body::before { opacity: 0.07; }
+[data-theme="light"] body::before {
+  background:
+    radial-gradient(55% 45% at 88% -5%, rgba(139,61,255,0.12), transparent 70%),
+    radial-gradient(45% 40% at -5% 105%, rgba(192,132,252,0.10), transparent 70%);
 }
-@media print { body::before { display: none; } }
+/* Big swirl behind the home page headline */
+.hero-swirl {
+  position: absolute;
+  left: 50%; top: 70px;
+  width: min(620px, 92vw);
+  aspect-ratio: 1;
+  transform: translateX(-50%);
+  background: url('/img/swirl-glow.webp') center/contain no-repeat;
+  opacity: 0.16;
+  filter: drop-shadow(0 0 60px rgba(139,61,255,0.6));
+  animation: swirlSpin 90s linear infinite;
+  pointer-events: none;
+}
+@keyframes swirlSpin { from { transform: translateX(-50%) rotate(0deg); } to { transform: translateX(-50%) rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .hero-swirl { animation: none; } }
+@media (max-width: 760px) { .hero-swirl { top: 90px; opacity: 0.12; filter: none; } }
+@media print { body::before, .hero-swirl { display: none; } }

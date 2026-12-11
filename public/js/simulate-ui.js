@@ -288,12 +288,12 @@
     ctx.beginPath(); ctx.moveTo(L, y(sim.amount)); ctx.lineTo(W - R, y(sim.amount)); ctx.stroke(); ctx.setLineDash([]);
 
     // likely range band + expected line
-    ctx.fillStyle = 'rgba(99,102,241,0.12)';
+    ctx.fillStyle = 'rgba(139,61,255,0.12)';
     ctx.beginPath(); ctx.moveTo(x(0), y(sim.amount));
     for (let i = 1; i < n; i++) ctx.lineTo(x(i), y(band(sim.p90, i)));
     for (let i = n - 1; i >= 0; i--) ctx.lineTo(x(i), y(band(sim.p10, i)));
     ctx.closePath(); ctx.fill();
-    ctx.setLineDash([6, 5]); ctx.strokeStyle = '#818cf8'; ctx.lineWidth = 1.5;
+    ctx.setLineDash([6, 5]); ctx.strokeStyle = '#a970ff'; ctx.lineWidth = 1.5;
     ctx.beginPath(); for (let i = 0; i < n; i++) (i ? ctx.lineTo : ctx.moveTo).call(ctx, x(i), y(band(sim.p50, i))); ctx.stroke(); ctx.setLineDash([]);
 
     // the played-out path, green when it rose that day, red when it fell
