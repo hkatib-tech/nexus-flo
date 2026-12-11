@@ -1022,6 +1022,5 @@ button.user-pill:hover { border-color: var(--border-light); color: var(--text); 
   .profile-menu { position: fixed; top: 58px; right: 12px; left: auto; }
   [dir="rtl"] .profile-menu { right: auto; left: 12px; }
 }
-/* Cards let the swirl and glow show through a little */
-.trade-body .panel, .trade-body .stock-card { background: var(--glass); }
-.trade-body .stock-card:hover { background: var(--bg-card2); }
+/* App pages: clean solid cards, thin purple line under the top bar */
+.trade-body .nav { border-bottom: 1px solid rgba(139,61,255,0.18); }
