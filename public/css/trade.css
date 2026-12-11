@@ -1017,3 +1017,7 @@ button.user-pill:hover { border-color: var(--border-light); color: var(--text); 
   .trade-body .logo-text { display: none; }
   .trade-body .app-tab { font-size: calc(12px * var(--fs, 1)); padding: 10px 2px; }
 }
+@media (max-width: 760px) {
+  .profile-menu { position: fixed; top: 58px; right: 12px; left: auto; }
+  [dir="rtl"] .profile-menu { right: auto; left: 12px; }
+}
