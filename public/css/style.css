@@ -819,3 +819,27 @@ body::before {
 @media (prefers-reduced-motion: reduce) { .hero-swirl { animation: none; } }
 @media (max-width: 760px) { .hero-swirl { top: 90px; opacity: 0.12; filter: none; } }
 @media print { body::before, .hero-swirl { display: none; } }
+
+/* ===== Turning swirl on the app, sign-in and admin pages ===== */
+:root { --glass: rgba(16,14,22,0.80); }
+[data-theme="light"] { --glass: rgba(241,240,246,0.76); }
+.page-swirl { position: fixed; inset: 0; overflow: hidden; z-index: -1; pointer-events: none; }
+.page-swirl i {
+  position: absolute;
+  width: min(78vmin, 720px); aspect-ratio: 1;
+  right: -12vmin; top: 50%;
+  translate: 0 -50%;
+  background: url('/img/swirl-glow.webp') center/contain no-repeat;
+  opacity: 0.15;
+  animation: pageSwirl 120s linear infinite;
+}
+[dir="rtl"] .page-swirl i { right: auto; left: -12vmin; }
+[data-theme="light"] .page-swirl i { opacity: 0.16; }
+@keyframes pageSwirl { to { rotate: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .page-swirl i { animation: none; } }
+@media (max-width: 760px) {
+  .page-swirl i { width: 115vmin; right: -40vmin; opacity: 0.13; }
+  [dir="rtl"] .page-swirl i { left: -40vmin; }
+  [data-theme="light"] .page-swirl i { opacity: 0.14; }
+}
+@media print { .page-swirl { display: none; } }
