@@ -1103,7 +1103,7 @@ for (const l of Object.keys(LANGS)) {
 // The list of English strings on the site (keys of the Arabic dictionary): used to translate a new language in one go
 const SEED_KEYS = Object.keys(BUILTIN.ar || {});
 async function getDict(lang) {
-  if (!dictCache[lang]) dictCache[lang] = { ...((await store.getMeta('i18n_' + lang)) || {}), ...(BUILTIN[lang] || {}) };
+  if (!dictCache[lang]) dictCache[lang] = { ...((await store.getMeta('i18n2_' + lang)) || {}), ...(BUILTIN[lang] || {}) };
   return dictCache[lang];
 }
 const LANG_STYLE = {
@@ -1112,8 +1112,9 @@ const LANG_STYLE = {
 async function translateChunk(lang, chunk, dict) {
   try {
     const msg = await anthropic.messages.create({
-      model: 'claude-haiku-5-5', max_tokens: 8000,
+      model: 'claude-sonnet-5-5', max_tokens: 12000,
       system: `You translate the user interface of Nexus Flo, a paper (practice, fake money) stock trading website for beginners, from English into ${LANGS[lang]}. ${LANG_STYLE[lang] || 'Use simple, friendly everyday words.'}
+Each string is one separate piece of the screen: a menu item, button, tab, badge, label, or part of a headline. Translate the meaning a native speaker would expect on a real app (like the official app of a big bank), never word by word. {0}, {1} are numbers. Menu items, tabs, buttons and badges must stay very short (1 to 3 words), because longer text breaks the layout.
 Rules: keep placeholders like {0} and {1} exactly; keep emojis, symbols, stock tickers (AAPL, NVDA...), currency codes, "Nexus Flo" and the AI names Atlas, Wave, Pulse, Harvest, Sage unchanged; keep it about as short as the English; a single word button label stays a short label.
 Reply with JSON only: an object whose keys are the exact English strings and whose values are the translations.`,
       messages: [{ role: 'user', content: JSON.stringify(chunk) }],
@@ -1136,7 +1137,7 @@ function translateMany(lang, dict, keys) {
     await Promise.all(Array.from({ length: Math.min(6, chunks.length) }, async () => {
       while (next < chunks.length) await translateChunk(lang, chunks[next++], dict);
     }));
-    await store.setMeta('i18n_' + lang, dict);
+    await store.setMeta('i18n2_' + lang, dict);
   });
   translateLocks[lang] = job.catch(() => {});
   return job.catch(() => {});

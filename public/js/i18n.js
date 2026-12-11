@@ -11,11 +11,13 @@
   try { lang = localStorage.getItem('nexusLang') || 'en'; } catch {}
   if (!LANGS.some(l => l[0] === lang)) lang = 'en';
   const html = document.documentElement;
+  html.setAttribute('translate', 'no');   // the site translates itself; stop the browser offering to
+  try { Object.keys(localStorage).forEach(k => k.startsWith('nexusDict_') && localStorage.removeItem(k)); } catch {}
   html.lang = lang;
   html.dir = RTL.has(lang) ? 'rtl' : 'ltr';
 
   let dict = {};
-  try { dict = JSON.parse(localStorage.getItem('nexusDict_' + lang) || '{}'); } catch {}
+  try { dict = JSON.parse(localStorage.getItem('nexusDict2_' + lang) || '{}'); } catch {}
   // The full dictionary for this language comes with the page (loaded right here, before the page shows)
   if (lang !== 'en' && document.readyState === 'loading') document.write('<script src="/i18n/' + lang + '.js"><\/script>');
   let merged = false;
@@ -41,7 +43,7 @@
     return lead + hit.replace(/\{(\d+)\}/g, (m, i) => nums[i] ?? m) + trail;
   }
 
-  const SKIP = 'script,style,textarea,code,[translate="no"],.notranslate,.ai-msg--user,.ai-msg--bot .ai-bubble:not(#aiWelcome),.stock-sym,.pos-sym,.lb-name,.ticker-sym,.stock-logo,.pos-logo,.logo-mark,.auth-logo-mark,.user-avatar,.adm-row strong,.role-tag,.sim-chip,.stock-name,.ticker-name,#userDisplayName,select#currencyPick,.lang-pick';
+  const SKIP = 'script,style,textarea,code,[translate="no"]:not(html),.notranslate,.ai-msg--user,.ai-msg--bot .ai-bubble:not(#aiWelcome),.stock-sym,.pos-sym,.lb-name,.ticker-sym,.stock-logo,.pos-logo,.logo-mark,.auth-logo-mark,.user-avatar,.adm-row strong,.role-tag,.sim-chip,.stock-name,.ticker-name,#userDisplayName,select#currencyPick,.lang-pick';
   function doText(node) {
     const p = node.parentElement;
     if (!p || p.closest(SKIP)) return;
@@ -86,7 +88,7 @@
     fetching = false;
     if (missing.size) scheduleFetch();
   }
-  function save() { try { localStorage.setItem('nexusDict_' + lang, JSON.stringify(dict)); } catch {} }
+  function save() { try { localStorage.setItem('nexusDict2_' + lang, JSON.stringify(dict)); } catch {} }
 
   // Language picker (used in Settings and on the sign-in / home pages)
   function picker() {

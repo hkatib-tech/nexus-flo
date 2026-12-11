@@ -945,3 +945,21 @@ button.user-pill:hover { border-color: var(--border-light); color: var(--text); 
 [dir="rtl"] .tx-row, [dir="rtl"] .lb-row { text-align: right; }
 [dir="rtl"] :is(.stock-change, .stock-price, .pos-pnl, .pos-value, .ps-value, .cash-value, .lb-val, .lb-ret, .tx-amt, .tx-pnl, .panel-price, .panel-change, .safelock-pct, .sim-value, #simChange, .mini-port strong) { direction: ltr; unicode-bidi: isolate; }
 [dir="rtl"] .up, [dir="rtl"] .down { unicode-bidi: isolate; }
+
+/* Phones: keep everything inside the screen (long words in other languages too) */
+.trade-grid > *, .port-grid > *, .settings-grid > * { min-width: 0; }
+.stock-card > * { min-width: 0; }
+.filter-tabs { flex-wrap: wrap; }
+.mkt-status { overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .trade-grid { grid-template-columns: minmax(0, 1fr); }
+  .stock-card { grid-template-columns: 36px minmax(0, 1fr) auto; }
+  .stock-price-col { max-width: 46vw; }
+  .stock-price-col .ext-line, .stock-ext { white-space: normal; }
+}
+@media (max-width: 700px) {
+  .stock-sector { display: none; }
+  .stock-type { white-space: nowrap; }
+}
+.stock-sector, .stock-type { white-space: nowrap; }
+.stock-sym-row { flex-wrap: wrap; row-gap: 4px; }

@@ -745,3 +745,22 @@ html.i18n-wait body { visibility: hidden; }
 [dir="rtl"] body { font-family: 'Inter', 'Segoe UI', Tahoma, 'Noto Naskh Arabic', sans-serif; }
 .lang-switching { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; background: rgba(5,8,15,0.6); color: #fff; font: 700 28px Inter, sans-serif; backdrop-filter: blur(3px); animation: langPulse 1s ease-in-out infinite alternate; }
 @keyframes langPulse { from { opacity: .6 } to { opacity: 1 } }
+
+/* ===== Longer words in other languages: nothing wraps one word per line or overlaps ===== */
+.nav-links a, .nav-cta .btn, .btn, .app-tab, .plan-pill, .cash-label, .user-pill { white-space: nowrap; }
+.nav-inner { gap: clamp(14px, 2.5vw, 40px); }
+.nav-links { gap: clamp(14px, 2vw, 32px); min-width: 0; }
+.nav-cta { min-width: 0; }
+.ticker-row { grid-template-columns: minmax(0,1fr) auto 80px 90px; }
+.ticker-signal { max-width: 150px; white-space: normal; line-height: 1.25; letter-spacing: 0; overflow-wrap: anywhere; }
+html:not([lang="en"]) .nav-links a { font-size: calc(13px * var(--fs, 1)); }
+html:not([lang="en"]) .nav-cta .btn { padding-left: 14px; padding-right: 14px; }
+/* not enough room for the whole menu: use the ☰ menu earlier */
+@media (max-width: 1080px) {
+  html:not([lang="en"]) .nav-links { display: none; }
+  html:not([lang="en"]) .hamburger { display: flex; }
+}
+@media (max-width: 640px) {
+  .ticker-row { grid-template-columns: minmax(0,1fr) auto auto; gap: 10px; padding: 12px 14px; }
+  .ticker-signal { max-width: 96px; font-size: calc(10px * var(--fs, 1)); padding: 3px 6px; }
+}
