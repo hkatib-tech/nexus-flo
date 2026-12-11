@@ -151,6 +151,7 @@
     // Coming from a pricing button: open "Sign Up" with that plan selected
     const chosenPlan = new URLSearchParams(location.search).get('plan');
     if (new URLSearchParams(location.search).get('expired')) showError('Your session ended. Please sign in again.');
+    if (new URLSearchParams(location.search).get('banned')) showError('This account is suspended. Please contact the site owner.');
     if (chosenPlan) tabSignup.click();
 
     loginForm.addEventListener('submit', async (e) => {

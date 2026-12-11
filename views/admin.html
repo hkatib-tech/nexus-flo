@@ -15,33 +15,67 @@
   <link rel="stylesheet" href="/css/trade.css" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet" />
   <style>
-    .adm-row { display: grid; grid-template-columns: 40px minmax(0,1.3fr) 80px 120px 110px 70px 150px 150px 70px; gap: 10px; align-items: center; padding: 10px 18px; border-top: 1px solid var(--border); font-size: calc(13px * var(--fs, 1)); font-variant-numeric: tabular-nums; }
+    .adm-row { display: grid; grid-template-columns: 40px minmax(0,1.3fr) 80px 120px 110px 70px 70px 150px 150px 80px; gap: 10px; align-items: center; padding: 10px 18px; border-top: 1px solid var(--border); font-size: calc(13px * var(--fs, 1)); font-variant-numeric: tabular-nums; }
     .adm-head { border-top: none; font-size: calc(11px * var(--fs, 1)); text-transform: uppercase; letter-spacing: .06em; color: var(--text-faint); }
-    .adm-del { background: none; border: 1px solid rgba(239,68,68,.5); color: var(--red); border-radius: 6px; padding: 3px 8px; cursor: pointer; font: inherit; font-size: calc(12px * var(--fs, 1)); }
-    .adm-stats { display: flex; gap: 24px; flex-wrap: wrap; padding: 16px 20px; margin-bottom: 16px; }
-    .adm-stats strong { font-size: calc(22px * var(--fs, 1)); display: block; }
+    .adm-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 16px; padding: 16px 20px; margin-bottom: 16px; }
+    .adm-stats > div { min-width: 0; }
+    .adm-stats strong { font-size: calc(22px * var(--fs, 1)); display: block; overflow-wrap: anywhere; }
+    .adm-stats small { display: block; color: var(--text-faint); font-size: calc(12px * var(--fs, 1)); }
     .adm-wrap { overflow-x: auto; }
-    .adm-wrap > div { min-width: 980px; }
+    .adm-wrap > div { min-width: 1060px; }
     .adm-btn { background: var(--bg-card2); border: 1px solid var(--border-light); color: var(--text); border-radius: 8px; padding: 6px 10px; cursor: pointer; font: inherit; font-size: calc(12px * var(--fs, 1)); }
     .adm-btn:hover { border-color: var(--purple); }
     .adm-btn.danger { color: var(--red); border-color: rgba(239,68,68,.5); }
+    .adm-btn.good { color: var(--green); border-color: rgba(34,197,94,.5); }
+    .adm-btn.primary { background: var(--purple); border-color: var(--purple); color: #fff; font-weight: 600; }
     .role-tag { font-size: calc(11px * var(--fs, 1)); color: var(--amber); font-weight: 700; }
+    .ban-tag { font-size: calc(11px * var(--fs, 1)); color: var(--red); font-weight: 700; }
     .adm-detail { margin-top: 16px; padding-bottom: 16px; scroll-margin-top: 90px; }
-    .adm-detail .panel-header { display: flex; justify-content: space-between; align-items: center; }
+    .adm-detail .panel-header, .adm-site .panel-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .adm-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 14px 18px; }
-    .adm-grid > div, .adm-section { display: flex; flex-direction: column; gap: 2px; font-size: calc(14px * var(--fs, 1)); }
+    .adm-grid > div, .adm-section { display: flex; flex-direction: column; gap: 2px; font-size: calc(14px * var(--fs, 1)); min-width: 0; }
     .adm-section { padding: 8px 18px; }
     .adm-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 18px; align-items: center; }
     .adm-plan { display: flex; gap: 6px; align-items: center; font-size: calc(13px * var(--fs, 1)); }
-    .adm-plan select, .adm-section textarea { background: var(--bg); color: var(--text); border: 1px solid var(--border-light); border-radius: 8px; padding: 6px 8px; font: inherit; }
+    .adm-in, .adm-plan select, .adm-section textarea { background: var(--bg); color: var(--text); border: 1px solid var(--border-light); border-radius: 8px; padding: 6px 8px; font: inherit; min-width: 0; }
     .adm-section textarea { margin: 4px 0 6px; resize: vertical; }
     .adm-section .adm-btn { align-self: flex-start; }
+    .adm-box { margin: 8px 18px; padding: 12px 14px; border: 1px solid var(--border-light); border-radius: 12px; display: flex; flex-direction: column; gap: 8px; font-size: calc(14px * var(--fs, 1)); }
+    .adm-box h4 { margin: 0; font-size: calc(14px * var(--fs, 1)); }
+    .adm-line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .adm-line .adm-in { flex: 1 1 120px; }
     .adm-temp { margin: 0 18px; }
     .adm-temp:not(:empty) { padding: 12px 14px; border: 1px solid rgba(245,158,11,.4); border-radius: 10px; background: rgba(245,158,11,.08); }
-    .adm-temp code { font-size: calc(16px * var(--fs, 1)); font-weight: 700; user-select: all; }
+    .adm-temp code { font-size: calc(16px * var(--fs, 1)); font-weight: 700; user-select: all; overflow-wrap: anywhere; }
     .adm-trades { max-height: 260px; overflow-y: auto; font-size: calc(13px * var(--fs, 1)); }
     .adm-log { margin-top: 16px; }
-    .adm-logrow { padding: 8px 18px; border-top: 1px solid var(--border); font-size: calc(13px * var(--fs, 1)); }
+    .adm-logrow { padding: 8px 18px; border-top: 1px solid var(--border); font-size: calc(13px * var(--fs, 1)); overflow-wrap: anywhere; }
+    .adm-site { margin-bottom: 16px; padding-bottom: 8px; }
+    .adm-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: center; }
+    .adm-tools .trade-search { flex: 1 1 220px; margin: 0; }
+    .adm-switch { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+    .adm-switch input { width: 18px; height: 18px; }
+    .lbl { display: none; }
+    @media (max-width: 760px) {
+      .adm-wrap > div { min-width: 0; }
+      .adm-head { display: none; }
+      .adm-row { grid-template-columns: 1fr 1fr; gap: 4px 12px; padding: 12px 14px; }
+      .adm-row > .c-n { display: none; }
+      .adm-row > .c-name { grid-column: 1 / -1; font-size: calc(15px * var(--fs, 1)); }
+      .adm-row > .c-joined, .adm-row > .c-plan { display: none; }
+      .adm-row > .c-go { grid-column: 1 / -1; }
+      .adm-row > .c-go .adm-btn { width: 100%; padding: 10px; font-size: calc(14px * var(--fs, 1)); }
+      .lbl { display: inline; color: var(--text-faint); }
+      .adm-grid { grid-template-columns: 1fr 1fr; padding: 12px 14px; }
+      .adm-section, .adm-actions { padding-left: 14px; padding-right: 14px; }
+      .adm-box { margin: 8px 12px; }
+      .adm-temp { margin: 0 12px; }
+      .adm-in, .adm-plan select, .adm-section textarea, .adm-tools input, .adm-tools select { font-size: 16px; }
+      .adm-btn { padding: 9px 12px; font-size: calc(13px * var(--fs, 1)); }
+      .adm-stats { grid-template-columns: 1fr 1fr; gap: 12px; padding: 14px; }
+      .adm-stats strong { font-size: calc(19px * var(--fs, 1)); }
+      .adm-logrow { padding: 8px 14px; }
+    }
   </style>
 </head>
 <body class="trade-body">
@@ -52,9 +86,35 @@
   <main class="trade-main"><div class="trade-container">
     <div class="page-head"><h1>🛡️ Admin tools</h1>
       <p class="goal-muted" id="roleLine"></p>
-      <p class="goal-muted">Passwords are never stored as text, only as a scrambled one-way code, so nobody can read them. To help someone who forgot theirs, give them a <strong>temporary password</strong> and tell them privately.</p></div>
+      <p class="goal-muted">All money on Nexus Flo is paper (pretend) money, so giving or taking it is safe. Passwords are never stored as text, so nobody can read them: to help someone who forgot theirs, give them a <strong>temporary password</strong> and tell them privately.</p></div>
     <div class="panel adm-stats" id="stats"></div>
-    <div class="trade-search" style="margin-bottom:12px"><input type="text" id="find" placeholder="Find an account by username" autocomplete="off" style="flex:1;background:none;border:none;outline:none;color:var(--text);font:inherit" /></div>
+
+    <div class="panel adm-site">
+      <div class="panel-header"><h3>🌐 Whole site</h3></div>
+      <div class="adm-box"><h4>📣 Message for everyone</h4>
+        <span class="goal-muted">Shows as a bar at the top of every page for signed-in people (within about 20 seconds).</span>
+        <textarea class="adm-in notranslate" id="annBox" rows="2" maxlength="300" placeholder="e.g. Welcome to the FIKR AI forum! Everyone got $5,000 to try trading."></textarea>
+        <div class="adm-line"><button class="adm-btn primary" id="annSave">Show message</button><button class="adm-btn" id="annClear">Remove message</button></div>
+      </div>
+      <div class="adm-box"><h4>📝 New accounts</h4>
+        <label class="adm-switch"><input type="checkbox" id="signupsOpen" /> <span>Let new people make accounts</span></label>
+        <span class="goal-muted">Turn off to pause sign-ups (for example if someone makes lots of fake accounts). People who already have accounts can still sign in.</span>
+      </div>
+      <div class="adm-box" id="allMoneyBox" style="display:none"><h4>🎁 Give everyone paper money <span class="role-tag">👑 Owner only</span></h4>
+        <div class="adm-line"><input class="adm-in" id="allAmt" type="number" inputmode="decimal" step="100" placeholder="Amount, e.g. 5000" />
+          <input class="adm-in notranslate" id="allReason" maxlength="40" placeholder="Reason (they see it)" />
+          <button class="adm-btn primary" id="allGive">Give to everyone</button></div>
+        <span class="goal-muted">Use a minus number to take money away. Suspended accounts are skipped.</span>
+      </div>
+    </div>
+
+    <div class="adm-tools">
+      <div class="trade-search"><input type="text" id="find" placeholder="Find an account by username" autocomplete="off" style="flex:1;background:none;border:none;outline:none;color:var(--text);font:inherit" /></div>
+      <select class="adm-in" id="filter"><option value="all">Everyone</option><option value="active">Signed in last 24h</option><option value="new">New last 24h</option><option value="banned">Suspended</option><option value="locked">Locked</option><option value="admins">Admins</option><option value="starter">Starter plan</option><option value="normal">Normal plan</option><option value="pro">Pro plan</option><option value="team">Team plan</option></select>
+      <select class="adm-in" id="sort"><option value="value">Sort: account value</option><option value="new">Sort: newest</option><option value="login">Sort: last sign-in</option><option value="trades">Sort: most trades</option><option value="ai">Sort: AI messages today</option><option value="name">Sort: username A–Z</option></select>
+      <button class="adm-btn" id="csv">⬇ Download list (CSV)</button>
+      <button class="adm-btn" id="reload">↻ Refresh</button>
+    </div>
     <div class="panel adm-wrap"><div id="list"><p class="goal-muted" style="padding:16px">Loading…</p></div></div>
     <div class="panel adm-detail" id="detail" style="display:none"></div>
     <div class="panel adm-log"><div class="panel-header"><h3>Admin activity</h3></div><div id="log"></div></div>
@@ -65,13 +125,14 @@
     const $ = id => document.getElementById(id);
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const when = t => t ? new Date(t).toLocaleString([], { year:'numeric', month:'short', day:'numeric', hour:'numeric', minute:'2-digit' }) : '—';
+    const usd = n => '$' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
     const ROLE = { owner: '👑 Owner', admin: '🛡️ Admin', user: '' };
-    let data = null, open = null;
+    let data = null, open = null, tempShown = null;
     function toast(msg, type = '') { const t = $('toast'); t.textContent = msg; t.className = `toast show ${type}`; clearTimeout(toast.t); toast.t = setTimeout(() => t.className = 'toast', 4000); }
     async function post(url, body, method = 'POST') {
-      const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok || !d.ok) { toast(d.error || 'That didn\'t work.', 'error'); return null; }
+      const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).catch(() => null);
+      const d = r ? await r.json().catch(() => ({})) : {};
+      if (!r || !r.ok || !d.ok) { toast(d.error || 'That didn\'t work.', 'error'); return null; }
       return d;
     }
     async function load() {
@@ -79,70 +140,151 @@
       if (!r.ok) { $('list').innerHTML = '<p style="padding:16px">Admins only.</p>'; return; }
       data = await r.json();
       $('roleLine').textContent = data.isOwner ? 'You are the owner: you can do everything, including deleting accounts and choosing admins.' : 'You are an admin: you can help people with their accounts. Only the owner can delete accounts or change admins.';
-      const today = Date.now() - 864e5;
+      const day = Date.now() - 864e5, U = data.users;
+      const plans = {}; U.forEach(u => { plans[u.plan] = (plans[u.plan] || 0) + 1; });
       $('stats').innerHTML = `
-        <div><span class="goal-muted">Accounts</span><strong>${data.users.length}</strong></div>
-        <div><span class="goal-muted">Signed in last 24h</span><strong>${data.users.filter(u => u.lastLogin && Date.parse(u.lastLogin) > today).length}</strong></div>
-        <div><span class="goal-muted">New last 24h</span><strong>${data.users.filter(u => u.createdAt && Date.parse(u.createdAt) > today).length}</strong></div>
-        <div><span class="goal-muted">Total trades</span><strong>${data.users.reduce((s, u) => s + u.trades, 0)}</strong></div>
-        <div><span class="goal-muted">Admins</span><strong style="font-size:15px">${data.admins.map(esc).join(', ')}</strong></div>`;
+        <div><span class="goal-muted">Accounts</span><strong>${U.length}</strong></div>
+        <div><span class="goal-muted">Signed in last 24h</span><strong>${U.filter(u => u.lastLogin && Date.parse(u.lastLogin) > day).length}</strong></div>
+        <div><span class="goal-muted">New last 24h</span><strong>${U.filter(u => u.createdAt && Date.parse(u.createdAt) > day).length}</strong></div>
+        <div><span class="goal-muted">Total trades</span><strong>${U.reduce((s, u) => s + u.trades, 0)}</strong></div>
+        <div><span class="goal-muted">AI messages today</span><strong>${U.reduce((s, u) => s + (u.aiToday || 0), 0)}</strong></div>
+        <div><span class="goal-muted">Suspended</span><strong>${U.filter(u => u.banned).length}</strong></div>
+        <div><span class="goal-muted">Paper money (all accounts)</span><strong>${usd(Math.round(U.reduce((s, u) => s + u.value, 0)))}</strong></div>
+        <div><span class="goal-muted">Plans</span><strong style="font-size:15px">${Object.entries(plans).map(([p, n]) => `${esc(p)} ${n}`).join(' · ') || '—'}</strong></div>
+        <div><span class="goal-muted">Admins</span><strong style="font-size:15px" class="notranslate">${data.admins.map(esc).join(', ')}</strong></div>`;
+      if (document.activeElement !== $('annBox')) $('annBox').value = data.site.announcement || '';
+      $('signupsOpen').checked = !data.site.signupsClosed;
+      $('allMoneyBox').style.display = data.isOwner ? '' : 'none';
       renderList();
-      $('log').innerHTML = data.log.length ? data.log.map(l => `<div class="adm-logrow"><span class="goal-muted">${when(l.t)}</span> <strong>${esc(l.by)}</strong> ${esc(l.action)} <strong>${esc(l.target)}</strong> ${l.detail ? `<span class="goal-muted">(${esc(l.detail)})</span>` : ''}</div>`).join('') : '<p class="goal-muted" style="padding:12px 18px">Nothing yet.</p>';
+      $('log').innerHTML = data.log.length ? data.log.map(l => `<div class="adm-logrow"><span class="goal-muted">${when(l.t)}</span> <strong class="notranslate">${esc(l.by)}</strong> ${esc(l.action)} <strong class="notranslate">${esc(l.target)}</strong> ${l.detail ? `<span class="goal-muted notranslate">(${esc(l.detail)})</span>` : ''}</div>`).join('') : '<p class="goal-muted" style="padding:12px 18px">Nothing yet.</p>';
       if (open) showDetail(open);
     }
+    function visibleUsers() {
+      const q = $('find').value.trim().toLowerCase(), f = $('filter').value, day = Date.now() - 864e5;
+      const keep = {
+        all: () => true, banned: u => u.banned, locked: u => u.locked, admins: u => u.role !== 'user',
+        active: u => u.lastLogin && Date.parse(u.lastLogin) > day, new: u => u.createdAt && Date.parse(u.createdAt) > day,
+      }[f] || (u => u.plan.toLowerCase() === f);
+      const by = {
+        value: (a, b) => b.value - a.value, new: (a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''),
+        login: (a, b) => (b.lastLogin || '').localeCompare(a.lastLogin || ''), trades: (a, b) => b.trades - a.trades,
+        ai: (a, b) => (b.aiToday || 0) - (a.aiToday || 0), name: (a, b) => a.id.localeCompare(b.id),
+      }[$('sort').value];
+      return data.users.filter(u => (!q || u.id.includes(q)) && keep(u)).sort(by);
+    }
     function renderList() {
-      const q = $('find').value.trim().toLowerCase();
-      const users = data.users.filter(u => !q || u.id.includes(q));
-      $('list').innerHTML = `<div class="adm-row adm-head"><span>#</span><span>Username</span><span>Plan</span><span>Account value</span><span>Cash</span><span>Trades</span><span>Joined</span><span>Last sign-in</span><span></span></div>` +
-        (users.map((u, i) => `<div class="adm-row"><span>${i + 1}</span><strong>${esc(u.username)} <span class="role-tag">${ROLE[u.role]}</span>${u.locked ? ' <span class="down">🔒 locked</span>' : ''}${u.tempPassword ? ' <span class="goal-muted">· temp password</span>' : ''}</strong><span>${esc(u.plan)}</span>
-          <span>${fmt(u.value)} <span class="${u.returnPct >= 0 ? 'up' : 'down'}">${u.returnPct >= 0 ? '+' : ''}${u.returnPct}%</span></span><span>${fmt(u.cash)}</span><span>${u.trades}</span>
-          <span class="goal-muted">${when(u.createdAt)}</span><span class="goal-muted">${when(u.lastLogin)}</span>
-          <span><button class="adm-btn" data-open="${esc(u.id)}">Manage</button></span></div>`).join('') || '<p class="goal-muted" style="padding:16px">No accounts found.</p>');
+      const users = visibleUsers();
+      $('list').innerHTML = `<div class="adm-row adm-head"><span>#</span><span>Username</span><span>Plan</span><span>Account value</span><span>Cash</span><span>Trades</span><span>AI today</span><span>Joined</span><span>Last sign-in</span><span></span></div>` +
+        (users.map((u, i) => `<div class="adm-row"><span class="c-n">${i + 1}</span><strong class="c-name"><span class="notranslate">${esc(u.username)}</span> <span class="role-tag">${ROLE[u.role]}</span>${u.banned ? ' <span class="ban-tag">⛔ suspended</span>' : ''}${u.locked ? ' <span class="down">🔒 locked</span>' : ''}${u.tempPassword ? ' <span class="goal-muted">· temp password</span>' : ''}</strong><span class="c-plan">${esc(u.plan)}</span>
+          <span><span class="lbl">Value </span>${fmt(u.value)} <span class="${u.returnPct >= 0 ? 'up' : 'down'}">${u.returnPct >= 0 ? '+' : ''}${u.returnPct}%</span></span><span><span class="lbl">Cash </span>${fmt(u.cash)}</span><span><span class="lbl">Trades </span>${u.trades}</span><span><span class="lbl">AI today </span>${u.aiToday || 0}</span>
+          <span class="goal-muted c-joined">${when(u.createdAt)}</span><span class="goal-muted"><span class="lbl">Last sign-in </span>${when(u.lastLogin)}</span>
+          <span class="c-go"><button class="adm-btn" data-open="${esc(u.id)}">Manage</button></span></div>`).join('') || '<p class="goal-muted" style="padding:16px">No accounts found.</p>');
       document.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => showDetail(b.dataset.open, true)));
     }
-    $('find').addEventListener('input', renderList);
+    ['find', 'filter', 'sort'].forEach(id => $(id).addEventListener('input', renderList));
+    $('reload').onclick = () => load().then(() => toast('Updated', 'success'));
+    $('csv').onclick = () => {
+      const cols = ['username', 'role', 'plan', 'value', 'cash', 'returnPct', 'added', 'trades', 'aiToday', 'banned', 'createdAt', 'lastLogin'];
+      const cell = v => { v = String(v ?? ''); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
+      const csv = [cols.join(','), ...visibleUsers().map(u => cols.map(c => cell(u[c])).join(','))].join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+      a.download = `nexus-accounts-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+    };
+    // Whole-site controls
+    $('annSave').onclick = async () => { const t = $('annBox').value.trim(); if (!t) return toast('Type a message first.', 'error'); if (await post('/api/admin/site', { announcement: t })) { toast('Message is showing for everyone', 'success'); load(); } };
+    $('annClear').onclick = async () => { if (await post('/api/admin/site', { announcement: '' })) { $('annBox').value = ''; toast('Message removed', 'success'); load(); } };
+    $('signupsOpen').onchange = async e => {
+      const closed = !e.target.checked;
+      if (closed && !confirm('Pause new sign-ups? Nobody new can make an account until you turn it back on.')) { e.target.checked = true; return; }
+      if (await post('/api/admin/site', { signupsClosed: closed })) { toast(closed ? 'Sign-ups paused' : 'Sign-ups open', 'success'); load(); } else e.target.checked = closed;
+    };
+    $('allGive').onclick = async () => {
+      const amount = Number($('allAmt').value);
+      if (!amount) return toast('Type an amount first.', 'error');
+      const n = data.users.filter(u => !u.banned).length;
+      if (!confirm(`${amount > 0 ? 'Give' : 'Take'} ${usd(Math.abs(amount))} of paper money ${amount > 0 ? 'to' : 'from'} all ${n} accounts?`)) return;
+      const d = await post('/api/admin/money-all', { amount, reason: $('allReason').value });
+      if (d) { toast(`Done: ${d.count} accounts updated`, 'success'); $('allAmt').value = ''; load(); }
+    };
 
     async function showDetail(id, scroll) {
       open = id;
       const r = await fetch('/api/admin/users/' + encodeURIComponent(id));
       if (!r.ok) { $('detail').style.display = 'none'; open = null; return; }
       const u = await r.json();
+      const keep = { amt: $('moneyAmt')?.value, reason: $('moneyReason')?.value };
       const canAct = u.id === data.you || u.role === 'user' || (data.isOwner && u.role !== 'owner');
+      const self = u.id === data.you;
       const pos = [...Object.entries(u.positions).map(([s, p]) => `${esc(s)} · ${p.shares.toFixed(4)} sh (paid ${fmt(p.invested)})`), ...Object.entries(u.shorts).map(([s, p]) => `${esc(s)} · short ${p.shares.toFixed(4)} sh (${fmt(p.collateral)})`)];
       $('detail').style.display = '';
       $('detail').innerHTML = `
-        <div class="panel-header"><h3>${esc(u.username)} <span class="role-tag">${ROLE[u.role]}</span></h3><button class="adm-btn" id="closeDetail">✕ Close</button></div>
+        <div class="panel-header"><h3><span class="notranslate">${esc(u.username)}</span> <span class="role-tag">${ROLE[u.role]}</span>${u.banned ? ' <span class="ban-tag">⛔ suspended</span>' : ''}</h3><button class="adm-btn" id="closeDetail">✕ Close</button></div>
         <div class="adm-grid">
           <div><span class="goal-muted">Joined</span>${when(u.createdAt)}</div>
           <div><span class="goal-muted">Last sign-in</span>${when(u.lastLogin)}</div>
           <div><span class="goal-muted">Plan</span>${esc(u.plan)}</div>
           <div><span class="goal-muted">Cash</span>${fmt(u.cash)}</div>
-          <div><span class="goal-muted">AI messages today</span>${u.aiMessagesToday}</div>
-          <div><span class="goal-muted">Sign-in</span>${u.locked ? '<span class="down">🔒 Locked (too many wrong passwords)</span>' : 'OK'}${u.tempPassword ? '<br><span class="goal-muted">Using a temporary password</span>' : ''}</div>
+          <div><span class="goal-muted">Given by admins</span>${u.added ? (u.added > 0 ? '+' : '') + fmt(u.added) : '—'}</div>
+          <div><span class="goal-muted">AI messages today</span>${u.aiMessagesToday} / ${u.aiLimit == null ? 'unlimited' : u.aiLimit}</div>
+          <div><span class="goal-muted">Sign-in</span>${u.banned ? '<span class="down">⛔ Suspended</span>' : u.locked ? '<span class="down">🔒 Locked (too many wrong passwords)</span>' : 'OK'}${u.tempPassword ? '<br><span class="goal-muted">Using a temporary password</span>' : ''}</div>
         </div>
+        ${u.banned && u.banReason ? `<div class="adm-section"><span class="goal-muted">Why suspended</span><div class="notranslate">${esc(u.banReason)}</div></div>` : ''}
         <div class="adm-section"><span class="goal-muted">Holdings</span><div>${pos.length ? pos.join('<br>') : 'None'}</div></div>
         <div class="adm-section"><span class="goal-muted">Favorites</span><div>${u.favorites.length ? u.favorites.map(esc).join(', ') : 'None'}</div></div>
-        ${canAct ? `<div class="adm-actions">
+        ${canAct ? `
+        <div class="adm-box"><h4>💵 Paper money</h4>
+          <div class="adm-line">${[1000, 5000, 10000, 50000].map(a => `<button class="adm-btn good" data-quick="${a}">+${usd(a)}</button>`).join('')}</div>
+          <div class="adm-line">
+            <select class="adm-in" id="moneyMode" style="flex:0 0 auto"><option value="add">Give / take</option><option value="set">Set cash to</option></select>
+            <input class="adm-in" id="moneyAmt" type="number" inputmode="decimal" step="100" placeholder="Amount" value="${esc(keep.amt || '')}" />
+            <input class="adm-in notranslate" id="moneyReason" maxlength="40" placeholder="Reason (they see it)" value="${esc(keep.reason || '')}" />
+            <button class="adm-btn primary" id="moneyGo">Apply</button>
+          </div>
+          <span class="goal-muted">Use a minus number to take money away. It shows in their transactions as "Admin gift", and doesn't count as profit on the leaderboard.</span>
+        </div>
+        <div class="adm-actions">
+          <button class="adm-btn" data-act="reset-ai">🤖 Give back today's AI messages</button>
           <button class="adm-btn" data-act="temp-password">🔑 Give temporary password</button>
           ${u.locked ? '<button class="adm-btn" data-act="unlock">🔓 Unlock sign-in</button>' : ''}
           <button class="adm-btn" data-act="signout">↩ Sign out everywhere</button>
           <button class="adm-btn" data-act="reset-portfolio">♻️ Reset portfolio to $10,000</button>
           <label class="adm-plan">Plan <select id="planSel">${['starter','normal','pro','team'].map(p => `<option value="${p}" ${u.plan.toLowerCase() === p ? 'selected' : ''}>${p[0].toUpperCase() + p.slice(1)}</option>`).join('')}</select></label>
+          ${self ? '' : u.banned ? '<button class="adm-btn good" data-act="unban">✅ Unsuspend</button>' : '<button class="adm-btn danger" data-act="ban">⛔ Suspend account</button>'}
           ${data.isOwner && u.role !== 'owner' ? `<button class="adm-btn" data-act="role">${u.role === 'admin' ? 'Remove admin' : '🛡️ Make admin'}</button>` : ''}
-          ${data.isOwner && u.id !== data.you ? '<button class="adm-btn danger" data-act="delete">🗑 Delete account</button>' : ''}
-        </div>` : '<p class="goal-muted">Only the owner can change another admin\'s account.</p>'}
-        <div class="adm-temp" id="tempOut"></div>
+          ${data.isOwner && !self ? '<button class="adm-btn danger" data-act="delete">🗑 Delete account</button>' : ''}
+        </div>` : '<p class="goal-muted" style="padding:0 18px">Only the owner can change another admin\'s account.</p>'}
+        <div class="adm-temp" id="tempOut">${tempShown && tempShown.id === u.id ? tempShown.html : ''}</div>
         <div class="adm-section"><span class="goal-muted">Support notes (only admins see these)</span>
-          <textarea id="noteBox" rows="3" placeholder="e.g. Asked for help resetting password on Dec 10">${esc(u.note)}</textarea>
+          <textarea id="noteBox" class="notranslate" rows="3" placeholder="e.g. Asked for help resetting password on Dec 10">${esc(u.note)}</textarea>
           <button class="adm-btn" id="saveNote">Save note</button></div>
-        <div class="adm-section"><span class="goal-muted">Last ${u.trades.length} trades</span>
-          <div class="adm-trades">${u.trades.length ? u.trades.map(t => `<div>${when(t.t)} · <strong>${esc(t.type)}</strong> ${esc(t.sym || '')} ${t.amount != null ? fmt(t.amount) : ''}${t.pnl != null ? ` <span class="${t.pnl >= 0 ? 'up' : 'down'}">${t.pnl >= 0 ? '+' : ''}${fmt(t.pnl)}</span>` : ''}</div>`).join('') : 'No trades yet.'}</div></div>`;
+        <div class="adm-section"><span class="goal-muted">Last ${u.trades.length} transactions</span>
+          <div class="adm-trades">${u.trades.length ? u.trades.map(t => `<div>${when(t.t)} · <strong>${esc(t.type === 'gift' ? 'admin gift' : t.type)}</strong> ${esc(t.sym || '')} ${t.amount != null ? fmt(t.amount) : ''}${t.pnl != null ? ` <span class="${t.pnl >= 0 ? 'up' : 'down'}">${t.pnl >= 0 ? '+' : ''}${fmt(t.pnl)}</span>` : ''}${t.note && (t.type === 'gift' || t.type === 'reset') ? ` <span class="goal-muted notranslate">${esc(t.note)}</span>` : ''}</div>`).join('') : 'No trades yet.'}</div></div>`;
       if (scroll) $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
-      $('closeDetail').onclick = () => { open = null; $('detail').style.display = 'none'; };
-      $('saveNote').onclick = async () => { if (await post(`/api/admin/users/${encodeURIComponent(u.id)}/note`, { note: $('noteBox').value })) { toast('Note saved', 'success'); load(); } };
-      $('planSel')?.addEventListener('change', async e => { if (await post(`/api/admin/users/${encodeURIComponent(u.id)}/plan`, { plan: e.target.value })) { toast('Plan changed', 'success'); load(); } });
+      const base = `/api/admin/users/${encodeURIComponent(u.id)}`;
+      $('closeDetail').onclick = () => { open = null; tempShown = null; $('detail').style.display = 'none'; };
+      $('saveNote').onclick = async () => { if (await post(`${base}/note`, { note: $('noteBox').value })) { toast('Note saved', 'success'); load(); } };
+      $('planSel')?.addEventListener('change', async e => { if (await post(`${base}/plan`, { plan: e.target.value })) { toast('Plan changed', 'success'); load(); } });
+      async function money(amount, mode) {
+        if (!isFinite(amount) || (mode === 'add' && !amount)) return toast('Type an amount first.', 'error');
+        const msg = mode === 'set' ? `Set ${u.username}'s cash to ${usd(amount)}?` : `${amount > 0 ? 'Give' : 'Take'} ${usd(Math.abs(amount))} of paper money ${amount > 0 ? 'to' : 'from'} ${u.username}?`;
+        if (!confirm(msg)) return;
+        const d = await post(`${base}/money`, { amount, mode, reason: $('moneyReason').value });
+        if (!d) return;
+        $('moneyAmt').value = ''; $('moneyReason').value = '';
+        toast(d.change ? `Done. ${u.username} now has ${usd(d.cash)} cash.` : 'Nothing changed.', 'success'); load();
+      }
+      document.querySelectorAll('[data-quick]').forEach(b => b.onclick = () => money(Number(b.dataset.quick), 'add'));
+      $('moneyGo') && ($('moneyGo').onclick = () => { if ($('moneyAmt').value.trim() === '') return toast('Type an amount first.', 'error'); money(Number($('moneyAmt').value), $('moneyMode').value); });
       document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', async () => {
-        const act = b.dataset.act, base = `/api/admin/users/${encodeURIComponent(u.id)}`;
+        const act = b.dataset.act;
+        if (act === 'ban') {
+          const reason = prompt(`Suspend ${u.username}? They get signed out and can't sign in until you unsuspend them.\n\nReason (only admins see it):`, '');
+          if (reason === null) return;
+          if (await post(`${base}/ban`, { banned: true, reason })) { toast(`${u.username} is suspended`, 'success'); load(); }
+          return;
+        }
+        if (act === 'unban') { if (await post(`${base}/ban`, { banned: false })) { toast(`${u.username} can sign in again`, 'success'); load(); } return; }
         const ask = { 'temp-password': `Give ${u.username} a temporary password? Their old password stops working and they're signed out everywhere.`,
           signout: `Sign ${u.username} out on every device?`, 'reset-portfolio': `Reset ${u.username}'s portfolio to $10,000? Their stocks and trades are removed.`,
           role: u.role === 'admin' ? `Remove admin from ${u.username}?` : `Make ${u.username} an admin?`, delete: `Delete ${u.username} and their portfolio? This can't be undone.` }[act];
@@ -150,14 +292,16 @@
         const d = act === 'delete' ? await post(base, {}, 'DELETE') : act === 'role' ? await post(base + '/role', { admin: u.role !== 'admin' }) : await post(`${base}/${act}`);
         if (!d) return;
         if (act === 'temp-password') {
-          $('tempOut').innerHTML = `Temporary password for <strong>${esc(u.username)}</strong>: <code>${esc(d.tempPassword)}</code><br><span class="goal-muted">Shown only once. Tell them privately and ask them to change it in Settings → Account &amp; security.</span>`;
+          tempShown = { id: u.id, html: `Temporary password for <strong>${esc(u.username)}</strong>: <code class="notranslate">${esc(d.tempPassword)}</code><br><span class="goal-muted">Shown only once. Tell them privately and ask them to change it in Settings → Account &amp; security.</span>` };
+          $('tempOut').innerHTML = tempShown.html;
           toast('Temporary password made', 'success'); load(); return;
         }
         if (act === 'delete') { open = null; $('detail').style.display = 'none'; }
-        toast('Done', 'success'); load();
+        toast(act === 'reset-ai' ? 'AI messages given back for today' : 'Done', 'success'); load();
       }));
     }
     load();
+    setInterval(() => { if (!document.hidden && !open) load(); }, 60000);
   </script>
 </body>
 </html>

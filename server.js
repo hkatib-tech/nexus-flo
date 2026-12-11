@@ -74,7 +74,10 @@ const isAdmin = user => !!user && ADMINS.has(user.id);
 async function loadAdmins() {
   const saved = await store.getMeta('admins');
   if (Array.isArray(saved)) ADMINS = new Set([OWNER, ...saved]);
+  SITE = { ...SITE, ...((await store.getMeta('site')) || {}) };
 }
+// Site-wide switches admins can change on /admin (kept in the database, cached here)
+let SITE = { announcement: '', signupsClosed: false };
 const SESSION_SECRET = process.env.SESSION_SECRET || require('crypto').randomBytes(32).toString('hex');
 if (!process.env.SESSION_SECRET) console.log('SESSION_SECRET not set: using a random one (everyone is signed out on restart).');
 
@@ -136,8 +139,12 @@ async function requireAuth(req, res, next) {
   try {
     const s = req.session;
     const user = s?.userId ? await store.getUser(s.userId) : null;
-    if (user && (user.sv || 0) === (s.sv || 0) && (!s.exp || Date.now() < s.exp)) { req.user = user; return next(); }
+    if (user && !user.banned && (user.sv || 0) === (s.sv || 0) && (!s.exp || Date.now() < s.exp)) { req.user = user; return next(); }
     req.session = null;
+    if (user?.banned) {
+      if (req.path.startsWith('/api/')) return res.status(403).json({ error: 'This account is suspended.', relogin: true });
+      return res.redirect('/login?banned=1');
+    }
     if (req.path.startsWith('/api/')) return res.status(401).json({ error: 'Your session ended. Please sign in again.', relogin: true });
     res.redirect('/login?expired=1');
   } catch (e) { next(e); }
@@ -197,6 +204,7 @@ app.post('/auth/signup', async (req, res) => {
   const username = String(req.body.username || '').trim();
   const wait = signupByIp.blocked(req.ip);
   if (wait) return res.status(429).json({ error: waitMsg(wait) });
+  if (SITE.signupsClosed) return res.json({ error: 'New sign-ups are paused right now. Please try again later.' });
   if (!username || !password) return res.json({ error: 'Username and password required.' });
   if (username.length < 3 || username.length > 20) return res.json({ error: 'Username must be 3 to 20 characters.' });
   if (!/^[A-Za-z0-9._-]+$/.test(username)) return res.json({ error: 'Username can only use letters, numbers, dots, dashes and underscores.' });
@@ -230,6 +238,7 @@ app.post('/auth/login', async (req, res) => {
     return res.json({ error: 'Invalid username or password.' });
   }
   loginByUser.clear(key);
+  if (user.banned) return res.json({ error: 'This account is suspended. Please contact the site owner.' });
   // Upgrade older, weaker hashes the next time the person signs in
   if (bcrypt.getRounds(user.hash) < HASH_ROUNDS) user.hash = await bcrypt.hash(password, HASH_ROUNDS);
   user.lastLogin = new Date().toISOString();
@@ -274,7 +283,7 @@ app.get('/api/me', requireAuth, (req, res) => {
     username: req.user.username, userId: req.user.id, createdAt: req.user.createdAt,
     plan: userPlan(req.user), messagesUsedToday: usageToday(req.user),
     isAdmin: isAdmin(req.user), isOwner: isOwner(req.user), remembered: !!req.session.remember,
-    tempPassword: !!req.user.tempPassword,
+    tempPassword: !!req.user.tempPassword, announcement: SITE.announcement || '',
   });
 });
 
@@ -298,7 +307,7 @@ app.post('/api/plan', requireAuth, async (req, res) => {
 // ===== PORTFOLIO API =====
 const isNum = (x, min = -Infinity, max = Infinity) => typeof x === 'number' && isFinite(x) && x >= min && x <= max;
 const isSym = s => typeof s === 'string' && /^[A-Za-z0-9.\-=^]{1,20}$/.test(s);
-const TX_TYPES = new Set(['buy', 'sell', 'short', 'cover', 'reset']);
+const TX_TYPES = new Set(['buy', 'sell', 'short', 'cover', 'reset', 'gift']);
 // Only keep the fields we expect, with sane sizes, so nobody can stuff the database
 function cleanPortfolio(p) {
   const out = { cash: p.cash, positions: {}, shorts: {}, history: [], valueHistory: [], favorites: [], watchlist: [] };
@@ -330,11 +339,24 @@ function cleanPortfolio(p) {
 app.get('/api/portfolio', requireAuth, async (req, res) => {
   res.json((await store.getPortfolio(req.user.id)) || NEW_PORTFOLIO());
 });
+// Cheap check the page runs every so often to notice admin changes
+app.get('/api/portfolio/rev', requireAuth, async (req, res) => {
+  const p = await store.getPortfolio(req.user.id);
+  res.json({ rev: p?.rev || 0, announcement: SITE.announcement || '' });
+});
 
 app.post('/api/portfolio', requireAuth, async (req, res) => {
   const p = req.body || {};
   if (!isNum(p.cash, 0, 10_000_000)) return res.status(400).json({ error: 'Invalid portfolio' });
-  await store.savePortfolio(req.user.id, cleanPortfolio(p));
+  // An admin changed this portfolio (gave money, reset...) since this page loaded: don't overwrite it.
+  const old = (await store.getPortfolio(req.user.id)) || {};
+  if ((old.rev || 0) !== (Number(p.rev) || 0)) return res.status(409).json({ error: 'An admin updated your account. Refreshing…', reload: true });
+  const out = cleanPortfolio(p);
+  if (old.rev) out.rev = old.rev;
+  // "added" = paper money admins gave (or took). A self-reset (empty history, nothing held) starts it over.
+  const fresh = !out.history.length && !Object.keys(out.positions).length && !Object.keys(out.shorts).length;
+  if (old.added && !fresh) out.added = old.added;
+  await store.savePortfolio(req.user.id, out);
   leaderboardCache = null;
   res.json({ ok: true });
 });
@@ -941,11 +963,12 @@ async function accountSummaries() {
     const longs  = Object.entries(p.positions || {}).reduce((s, [sym, x]) => s + x.shares * (prices[sym] ?? x.avgPrice), 0);
     const shorts = Object.entries(p.shorts || {}).reduce((s, [sym, x]) => s + x.collateral + (x.entryPrice - (prices[sym] ?? x.entryPrice)) * x.shares, 0);
     const value  = (p.cash ?? 10000) + longs + shorts;
+    const base   = Math.max(1, 10000 + (p.added || 0));   // money admins gave doesn't count as profit
     return {
-      id: u.id, username: u.username, plan: userPlan(u).name, createdAt: u.createdAt, lastLogin: u.lastLogin || null,
-      value: +value.toFixed(2), cash: +(p.cash ?? 10000).toFixed(2), returnPct: +((value / 10000 - 1) * 100).toFixed(2),
+      id: u.id, username: u.username, plan: userPlan(u).name, banned: !!u.banned, createdAt: u.createdAt, lastLogin: u.lastLogin || null,
+      value: +value.toFixed(2), cash: +(p.cash ?? 10000).toFixed(2), returnPct: +((value / base - 1) * 100).toFixed(2), added: +(p.added || 0).toFixed(2),
       positions: Object.keys(p.positions || {}).length + Object.keys(p.shorts || {}).length,
-      trades: (p.history || []).filter(t => t.type !== 'reset').length,
+      trades: (p.history || []).filter(t => t.type !== 'reset' && t.type !== 'gift').length,
     };
   }).sort((a, b) => b.value - a.value);
 }
@@ -953,7 +976,7 @@ async function accountSummaries() {
 let leaderboardCache = null;   // { t, rows }
 app.get('/api/leaderboard', requireAuth, async (req, res) => {
   if (!leaderboardCache || Date.now() - leaderboardCache.t > 60_000) leaderboardCache = { t: Date.now(), rows: await accountSummaries() };
-  const rows = leaderboardCache.rows;
+  const rows = leaderboardCache.rows.filter(r => !r.banned);
   const mine = rows.findIndex(r => r.id === req.user.id);
   const pub = (r, i) => ({ rank: i + 1, username: r.username, value: r.value, returnPct: r.returnPct, trades: r.trades, you: r.id === req.user.id, admin: ADMINS.has(r.id), owner: r.id === OWNER });
   res.json({
@@ -992,8 +1015,10 @@ app.get('/api/admin/users', requireAdmin, async (req, res) => {
     u.locked = !!loginByUser.blocked(u.id);
     u.note = raw[u.id]?.note || '';
     u.tempPassword = !!raw[u.id]?.tempPassword;
+    u.banned = !!raw[u.id]?.banned;
+    u.aiToday = usageToday(raw[u.id]);
   });
-  res.json({ users, admins: [...ADMINS], owner: OWNER, you: req.user.id, isOwner: isOwner(req.user), storage: store.kind,
+  res.json({ users, admins: [...ADMINS], owner: OWNER, you: req.user.id, isOwner: isOwner(req.user), storage: store.kind, site: SITE,
              log: ((await store.getMeta('admin_log')) || []).slice(-50).reverse() });
 });
 
@@ -1006,6 +1031,7 @@ app.get('/api/admin/users/:id', requireAdmin, async (req, res) => {
     username: u.username, id: u.id, plan: userPlan(u).name, createdAt: u.createdAt, lastLogin: u.lastLogin || null,
     role: u.id === OWNER ? 'owner' : ADMINS.has(u.id) ? 'admin' : 'user', note: u.note || '',
     locked: !!loginByUser.blocked(u.id), tempPassword: !!u.tempPassword, aiMessagesToday: usageToday(u),
+    aiLimit: userPlan(u).dailyMessages, banned: !!u.banned, banReason: u.banReason || '', added: p.added || 0,
     cash: p.cash, positions: p.positions || {}, shorts: p.shorts || {}, favorites: p.favorites || [],
     trades: (p.history || []).slice(-100).reverse(),
   });
@@ -1040,7 +1066,9 @@ app.post('/api/admin/users/:id/signout', requireAdmin, async (req, res) => {
 });
 app.post('/api/admin/users/:id/reset-portfolio', requireAdmin, async (req, res) => {
   const u = await targetUser(req, res); if (!u) return;
-  await store.savePortfolio(u.id, NEW_PORTFOLIO());
+  const old = (await store.getPortfolio(u.id)) || {};
+  await store.savePortfolio(u.id, { ...NEW_PORTFOLIO(), rev: (old.rev || 0) + 1,
+    history: [{ t: Date.now(), type: 'reset', note: 'Reset by an admin' }] });
   leaderboardCache = null;
   await adminLog(req.user, 'reset portfolio', u.username);
   res.json({ ok: true });
@@ -1059,7 +1087,83 @@ app.post('/api/admin/users/:id/note', requireAdmin, async (req, res) => {
   await adminLog(req.user, 'support note', u.username);
   res.json({ ok: true });
 });
-// Owner only: choose admins, delete accounts
+// Give (or take) paper money. All money on Nexus Flo is pretend: nothing real moves.
+async function giveMoney(u, amount, reason, mode) {
+  const p = (await store.getPortfolio(u.id)) || NEW_PORTFOLIO();
+  const before = p.cash ?? 10000;
+  const after = Math.min(MAX_CASH, Math.max(0, mode === 'set' ? amount : before + amount));
+  const change = +(after - before).toFixed(2);
+  if (!change) return { change: 0, cash: before };
+  p.cash = +after.toFixed(2);
+  p.added = +((p.added || 0) + change).toFixed(2);
+  p.rev = (p.rev || 0) + 1;
+  p.history = [...(p.history || []), { t: Date.now(), type: 'gift', amount: change, note: (reason || (change > 0 ? 'Gift from admin' : 'Removed by admin')).slice(0, 40) }].slice(-5000);
+  await store.savePortfolio(u.id, p);
+  return { change, cash: p.cash };
+}
+const MAX_CASH = 10_000_000;
+const moneyInput = (req, res) => {
+  const amount = Number(req.body.amount), mode = req.body.mode === 'set' ? 'set' : 'add';
+  if (!isFinite(amount) || (mode === 'set' ? amount < 0 || amount > MAX_CASH : amount === 0 || Math.abs(amount) > 1_000_000)) {
+    res.status(400).json({ error: mode === 'set' ? 'Cash must be between $0 and $10,000,000.' : 'Amount must be between -$1,000,000 and $1,000,000 (not 0).' });
+    return null;
+  }
+  return { amount: Math.round(amount * 100) / 100, mode, reason: String(req.body.reason || '').trim().slice(0, 40) };
+};
+app.post('/api/admin/users/:id/money', requireAdmin, async (req, res) => {
+  const u = await targetUser(req, res); if (!u) return;
+  const m = moneyInput(req, res); if (!m) return;
+  const r = await giveMoney(u, m.amount, m.reason, m.mode);
+  leaderboardCache = null;
+  await adminLog(req.user, m.mode === 'set' ? 'set cash' : r.change >= 0 ? 'gave money' : 'took money', u.username,
+    `${r.change >= 0 ? '+' : ''}$${r.change.toLocaleString('en-US')} → $${r.cash.toLocaleString('en-US')}${m.reason ? ' · ' + m.reason : ''}`);
+  res.json({ ok: true, ...r });
+});
+// Give back today's AI messages
+app.post('/api/admin/users/:id/reset-ai', requireAdmin, async (req, res) => {
+  const u = await targetUser(req, res); if (!u) return;
+  delete u.usage; await store.saveUser(u);
+  await adminLog(req.user, 'reset AI messages', u.username);
+  res.json({ ok: true });
+});
+// Suspend / unsuspend: a suspended account is signed out and can't sign in
+app.post('/api/admin/users/:id/ban', requireAdmin, async (req, res) => {
+  const u = await targetUser(req, res); if (!u) return;
+  if (u.id === req.user.id) return res.status(400).json({ error: 'You can\'t suspend yourself.' });
+  if (req.body.banned) {
+    u.banned = true; u.banReason = String(req.body.reason || '').slice(0, 200); u.sv = (u.sv || 0) + 1;
+  } else { delete u.banned; delete u.banReason; }
+  await store.saveUser(u);
+  leaderboardCache = null;
+  await adminLog(req.user, req.body.banned ? 'suspended' : 'unsuspended', u.username, u.banReason || '');
+  res.json({ ok: true });
+});
+// Site-wide: a message bar for everyone, and pausing new sign-ups
+app.post('/api/admin/site', requireAdmin, async (req, res) => {
+  const next = { ...SITE };
+  if ('announcement' in req.body) next.announcement = String(req.body.announcement || '').trim().slice(0, 300);
+  if ('signupsClosed' in req.body) next.signupsClosed = !!req.body.signupsClosed;
+  await store.setMeta('site', next);
+  SITE = next;
+  if ('announcement' in req.body) await adminLog(req.user, next.announcement ? 'set announcement' : 'cleared announcement', 'everyone', next.announcement);
+  if ('signupsClosed' in req.body) await adminLog(req.user, next.signupsClosed ? 'paused sign-ups' : 'opened sign-ups', 'everyone');
+  res.json({ ok: true, site: SITE });
+});
+
+// Owner only: choose admins, delete accounts, give money to everyone
+app.post('/api/admin/money-all', requireAdmin, requireOwner, async (req, res) => {
+  const m = moneyInput(req, res); if (!m) return;
+  if (m.mode === 'set') return res.status(400).json({ error: 'Only "add" works for everyone.' });
+  const users = (await store.listUsers()).filter(u => !u.banned);
+  let n = 0;
+  for (let i = 0; i < users.length; i += 10) {   // 10 at a time so hundreds of accounts finish quickly
+    const done = await Promise.all(users.slice(i, i + 10).map(u => giveMoney(u, m.amount, m.reason || 'Gift for everyone', 'add')));
+    n += done.filter(r => r.change).length;
+  }
+  leaderboardCache = null;
+  await adminLog(req.user, m.amount > 0 ? 'gave money to everyone' : 'took money from everyone', `${n} accounts`, `${m.amount > 0 ? '+' : ''}$${m.amount.toLocaleString('en-US')}${m.reason ? ' · ' + m.reason : ''}`);
+  res.json({ ok: true, count: n });
+});
 app.post('/api/admin/users/:id/role', requireAdmin, requireOwner, async (req, res) => {
   const id = String(req.params.id).toLowerCase();
   if (id === OWNER) return res.status(400).json({ error: 'The owner is always an admin.' });

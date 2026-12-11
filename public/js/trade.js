@@ -73,8 +73,55 @@ function afterTrade() {
 async function saveState() {
   if (!state.shorts) state.shorts = {};
   if (window.App) App.refresh();
-  await fetch('/api/portfolio', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(state) });
+  const r = await fetch('/api/portfolio', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(state) }).catch(() => null);
+  if (r && r.status === 409) { showToast('An admin updated your account. Showing the latest.', 'success'); await loadFromServer(); }
 }
+// Fetch the saved portfolio (also used when an admin gives money or resets the account)
+async function loadFromServer() {
+  const saved = await fetch('/api/portfolio').then(r => r.ok ? r.json() : null).catch(() => null);
+  if (!saved) return false;
+  state.cash      = saved.cash      ?? STARTING_CASH;
+  state.positions = saved.positions ?? {};
+  state.shorts    = saved.shorts    ?? {};
+  state.history   = saved.history   ?? [];
+  state.valueHistory = saved.valueHistory ?? [];
+  state.favorites = saved.favorites ?? [];
+  state.watchlist = saved.watchlist ?? [];
+  state.rev       = saved.rev || 0;
+  if (initDone) {
+    Object.entries(state.positions).forEach(([sym, p]) => { if (!priceMap[sym]) { addStock(sym, sym, null); priceMap[sym] = p.avgPrice; changeMap[sym] = 0; } });
+    Object.entries(state.shorts).forEach(([sym, p]) => { if (!priceMap[sym]) { addStock(sym, sym, null); priceMap[sym] = p.entryPrice; changeMap[sym] = 0; } });
+    renderStocks(); renderPortfolio(); updateCashDisplay();
+    if (window.App) App.refresh();
+  }
+  return true;
+}
+let initDone = false;
+// Every 20 seconds (and when you come back to the tab) check if an admin changed the account
+function showAnnouncement(text) {
+  let bar = document.getElementById('siteNews');
+  if (!text) { bar?.remove(); return; }
+  if (!bar) {
+    bar = document.createElement('div'); bar.id = 'siteNews'; bar.className = 'temp-pw-bar site-news notranslate';
+    document.querySelector('.trade-container')?.prepend(bar);
+  }
+  if (bar.dataset.text !== text) { bar.dataset.text = text; bar.textContent = '📣 ' + text; }
+}
+async function checkForAdminChanges() {
+  if (document.hidden || !initDone) return;
+  const d = await fetch('/api/portfolio/rev').then(r => r.ok ? r.json() : null).catch(() => null);
+  if (!d) return;
+  showAnnouncement(d.announcement);
+  if ((d.rev || 0) !== (state.rev || 0)) {
+    const before = state.cash;
+    if (await loadFromServer()) {
+      const diff = state.cash - before;
+      showToast(diff > 0 ? `🎁 An admin gave you ${fmt(diff)} (paper money)` : 'An admin updated your account', 'success');
+    }
+  }
+}
+setInterval(checkForAdminChanges, 20000);
+document.addEventListener('visibilitychange', checkForAdminChanges);
 function loadSafeLock() {
   try { const r = localStorage.getItem('nexus_safelock'); if (r) return JSON.parse(r); } catch {}
   return { enabled: false, floor: 9000 };
@@ -842,6 +889,7 @@ async function initUser() {
       bar.innerHTML = '🔑 You signed in with a temporary password from an admin. <a href="/settings" data-nav="settings">Change it now in Settings →</a>';
       document.querySelector('.trade-container').prepend(bar);
     }
+    if (me.announcement) showAnnouncement(me.announcement);
     renderAiPicker(); renderAiHeader();
   } catch {}
 }
@@ -854,16 +902,7 @@ document.getElementById('logoutBtn').addEventListener('click', async () => {
 // ===== INIT =====
 async function init() {
   await initUser();
-  const saved = await fetch('/api/portfolio').then(r => r.json()).catch(() => null);
-  if (saved) {
-    state.cash      = saved.cash      ?? STARTING_CASH;
-    state.positions = saved.positions ?? {};
-    state.shorts    = saved.shorts    ?? {};
-    state.history   = saved.history   ?? [];
-    state.valueHistory = saved.valueHistory ?? [];
-    state.favorites = saved.favorites ?? [];
-    state.watchlist = saved.watchlist ?? [];
-  }
+  await loadFromServer();
   // Start the money chart at the day the account was made
   if (!state.valueHistory.length) state.valueHistory.push({ t: me?.createdAt ? Date.parse(me.createdAt) : Date.now(), v: STARTING_CASH });
   // Favorites found with search (the old "My list" entries become favorites too)
@@ -878,6 +917,7 @@ async function init() {
   Object.entries(state.positions).forEach(([sym, p]) => { if (!priceMap[sym]) { addStock(sym, sym, null); priceMap[sym] = p.avgPrice; changeMap[sym] = 0; } });
   Object.entries(state.shorts).forEach(([sym, p]) => { if (!priceMap[sym]) { addStock(sym, sym, null); priceMap[sym] = p.entryPrice; changeMap[sym] = 0; } });
   renderStocks(); renderPortfolio(); updateCashDisplay(); initSafeLock();
+  initDone = true;
   if (window.App) App.start();
   fetchRealPrices();
   // Real prices every 2 seconds (shared server cache, so Yahoo is asked at most once per 2s)

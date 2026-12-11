@@ -162,13 +162,13 @@
   window.addEventListener('resize', () => { drawChart('portChart'); drawChart('setChart'); });
 
   // ===== TRANSACTIONS =====
-  const TX_LABEL = { buy: ['Bought', 'up'], sell: ['Sold', 'down'], short: ['Shorted', 'down'], cover: ['Covered short', 'up'], reset: ['Reset to $10,000', ''] };
+  const TX_LABEL = { buy: ['Bought', 'up'], sell: ['Sold', 'down'], short: ['Shorted', 'down'], cover: ['Covered short', 'up'], reset: ['Reset to $10,000', ''], gift: ['Admin gift', 'up'] };
   let txFilter = 'all', txShown = 50;
   function txRow(t) {
     const [label] = TX_LABEL[t.type] || [t.type];
     const when = new Date(t.t).toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     const pnl = t.pnl != null ? `<span class="${t.pnl >= 0 ? 'up' : 'down'}">${t.pnl >= 0 ? '+' : ''}${fmt(t.pnl)}</span>` : '';
-    const what = t.type === 'reset' ? `<span class="goal-muted">${escapeHtml(t.note || '')}</span>`
+    const what = t.type === 'reset' || t.type === 'gift' ? `<span class="goal-muted">${escapeHtml(t.note || '')}</span>`
       : `<strong>${escapeHtml(t.sym || '')}</strong> <span class="goal-muted">${t.shares != null ? t.shares.toFixed(4) + ' sh' : ''}${t.price != null ? ' @ ' + fmt(t.price) : ''}</span>${t.note ? ` <span class="tx-note">${escapeHtml(t.note)}</span>` : ''}`;
     return `<div class="tx-row tx-${t.type}">
       <span class="tx-type">${label}</span><span class="tx-what">${what}</span>
@@ -178,7 +178,7 @@
   function renderTx() {
     const all = state.history.slice().reverse();
     const list = all.filter(t => txFilter === 'all' || t.type === txFilter || (txFilter === 'sell' && t.type === 'cover'));
-    $('txCount').textContent = `(${all.filter(t => t.type !== 'reset').length} trades)`;
+    $('txCount').textContent = `(${all.filter(t => t.type !== 'reset' && t.type !== 'gift').length} trades)`;
     $('txTable').innerHTML = list.length
       ? `<div class="tx-row tx-headrow"><span>Type</span><span>Stock</span><span class="tx-amt">Amount</span><span class="tx-pnl">Profit / loss</span><span class="tx-when">When</span></div>` + list.slice(0, txShown).map(txRow).join('')
       : '<div class="positions-empty">No transactions yet. Buy a stock on the Market page and it shows up here.</div>';
