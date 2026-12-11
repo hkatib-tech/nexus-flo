@@ -180,7 +180,7 @@
     const list = all.filter(t => txFilter === 'all' || t.type === txFilter || (txFilter === 'sell' && t.type === 'cover'));
     $('txCount').textContent = `(${all.filter(t => t.type !== 'reset').length} trades)`;
     $('txTable').innerHTML = list.length
-      ? `<div class="tx-row tx-headrow"><span>Type</span><span>Stock</span><span>Amount</span><span>Profit / loss</span><span>When</span></div>` + list.slice(0, txShown).map(txRow).join('')
+      ? `<div class="tx-row tx-headrow"><span>Type</span><span>Stock</span><span class="tx-amt">Amount</span><span class="tx-pnl">Profit / loss</span><span class="tx-when">When</span></div>` + list.slice(0, txShown).map(txRow).join('')
       : '<div class="positions-empty">No transactions yet. Buy a stock on the Market page and it shows up here.</div>';
     $('txMore').style.display = list.length > txShown ? '' : 'none';
     const recent = all.slice(0, 6);
@@ -202,7 +202,7 @@
       <span class="lb-name">${escapeHtml(r.username)}${r.owner ? ' <span class="admin-tag">👑 Owner</span>' : r.admin ? ' <span class="admin-tag">🛡️ Admin</span>' : ''}${r.you ? ' <span class="lb-you-tag">you</span>' : ''}</span>
       <span class="lb-val">${fmt(r.value)}</span><span class="lb-ret ${r.returnPct >= 0 ? 'up' : 'down'}">${r.returnPct >= 0 ? '+' : ''}${r.returnPct.toFixed(2)}%</span>
       <span class="lb-trades goal-muted">${r.trades} trade${r.trades === 1 ? '' : 's'}</span></div>`;
-    $('lbTable').innerHTML = `<div class="lb-row lb-headrow"><span>Rank</span><span>Trader</span><span>Account value</span><span>Return</span><span>Trades</span></div>` + d.top.map(row).join('');
+    $('lbTable').innerHTML = `<div class="lb-row lb-headrow"><span>Rank</span><span>Trader</span><span>Account value</span><span class="lb-ret">Return</span><span class="lb-trades">Trades</span></div>` + d.top.map(row).join('');
     $('lbYou').innerHTML = d.you ? `You're <strong>${medal(d.you.rank)}</strong> of ${d.total} traders with <strong>${fmt(d.you.value)}</strong>` : '';
     $('lbNote').textContent = `Updated ${new Date(d.updated).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. Refreshes every minute.`;
   }

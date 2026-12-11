@@ -230,7 +230,14 @@ function selectStock(sym) {
   document.getElementById('panelName').textContent = selected.name;
   updatePanelPrice();
   updateOrderSummary();
+  // Phones: the trade box sits under the stock list, so bring it into view
+  if (window.matchMedia('(max-width: 860px)').matches && document.querySelector('[data-page="market"]:not([hidden])')) {
+    requestAnimationFrame(() => document.getElementById('tradePanel').scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }
 }
+document.getElementById('panelBack')?.addEventListener('click', () => {
+  document.querySelector('.stocks-col').scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
 
 function updatePanelPrice() {
   if (!selected) return;

@@ -963,3 +963,57 @@ button.user-pill:hover { border-color: var(--border-light); color: var(--text); 
 }
 .stock-sector, .stock-type { white-space: nowrap; }
 .stock-sym-row { flex-wrap: wrap; row-gap: 4px; }
+
+/* ===== PHONES (iPhone etc.): app-style layout =====
+   Top bar keeps the logo, plan and profile; the page tabs move to a bar at the bottom of the screen
+   where a thumb can reach them. Laptops and tablets wider than 760px are not affected. */
+.panel-back { display: none; }
+@media (max-width: 760px) {
+  /* no blur on the top bar here: it would pin the bottom tab bar to the top bar instead of the screen */
+  .trade-body .nav, .trade-body .nav.scrolled { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--bg); }
+  .trade-body .nav-inner { flex-wrap: nowrap; padding-top: 10px; padding-bottom: 10px; gap: 10px; }
+  .trade-body .nav-cta { margin-left: auto; gap: 8px; }
+  .trade-body .plan-pill { display: inline-block; padding: 6px 10px; }
+  .trade-body .app-tabs {
+    position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 300;
+    order: 0; flex: none; flex-basis: auto; display: flex; justify-content: space-around; gap: 4px;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    background: var(--bg-card); border-top: 1px solid var(--border-light);
+    box-shadow: 0 -4px 20px rgba(0,0,0,0.25);
+  }
+  .trade-body .app-tab {
+    flex: 1 1 0; min-width: 0; text-align: center; padding: 11px 4px; border-radius: 12px;
+    font-size: calc(13px * var(--fs, 1)); overflow: hidden; text-overflow: ellipsis;
+  }
+  .trade-main { padding-top: 76px; padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+  .trade-container { padding-left: 14px; padding-right: 14px; }
+
+  /* Ask AI: round button above the tab bar, so it doesn't cover prices */
+  .ai-chat-fab { right: 14px; bottom: calc(78px + env(safe-area-inset-bottom)); padding: 14px; }
+  .ai-chat-fab span { display: none; }
+  [dir="rtl"] .ai-chat-fab { right: auto; left: 14px; }
+  .ai-chat-panel, [dir="rtl"] .ai-chat-panel {
+    left: 8px; right: 8px; width: auto; bottom: calc(70px + env(safe-area-inset-bottom));
+    max-height: calc(100vh - 150px); max-height: calc(100dvh - 150px);
+  }
+  .toast { bottom: calc(84px + env(safe-area-inset-bottom)); max-width: calc(100vw - 32px); }
+
+  /* tapping a stock scrolls to the trade box; this button goes back up */
+  #tradePanel, .stocks-col { scroll-margin-top: 72px; }
+  .panel-back { display: block; width: 100%; margin: 0 0 12px; padding: 10px; border-radius: 10px; border: 1px solid var(--border-light); background: var(--bg-card2); color: var(--text-muted); font: 600 calc(13px * var(--fs, 1)) 'Inter', sans-serif; cursor: pointer; }
+
+  /* pop-up windows use the whole width */
+  .modal { padding: 64px 8px 24px; }
+  .modal-box { padding: 22px 16px; border-radius: 14px; }
+  .sim-events-opt { flex-wrap: nowrap !important; }
+  .goal-form { gap: 12px 14px; }
+  .profile-menu { max-width: calc(100vw - 24px); }
+
+  /* tables: show the columns that fit */
+  .lb-row { padding: 12px 14px; }
+  .lb-name { white-space: normal; overflow-wrap: anywhere; }
+}
+@media (max-width: 380px) {
+  .trade-body .logo-text { display: none; }
+  .trade-body .app-tab { font-size: calc(12px * var(--fs, 1)); padding: 10px 2px; }
+}
