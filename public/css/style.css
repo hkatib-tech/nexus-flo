@@ -787,3 +787,25 @@ a, button, .btn { -webkit-tap-highlight-color: transparent; }
   .goal-card { padding: 20px 16px; }
   .cta-card h2 { overflow-wrap: anywhere; }
 }
+
+/* ===== Background swirl (brand logo watermark) =====
+   Fills the screen exactly (inset: 0), so it never makes the page scroll sideways. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: url('/img/swirl-dark.webp') no-repeat;
+  background-size: min(105vmin, 860px);
+  background-position: right -14vmin center;
+  opacity: 0.07;
+}
+[dir="rtl"] body::before { background-position: left -14vmin center; }
+[data-theme="light"] body::before { background-image: url('/img/swirl-light.webp'); opacity: 0.06; }
+@media (max-width: 760px) {
+  body::before { background-size: 120vmin; background-position: right -30vmin center; opacity: 0.08; }
+  [dir="rtl"] body::before { background-position: left -30vmin center; }
+  [data-theme="light"] body::before { opacity: 0.07; }
+}
+@media print { body::before { display: none; } }

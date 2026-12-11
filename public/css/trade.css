@@ -872,15 +872,16 @@ button.user-pill:hover { border-color: var(--border-light); color: var(--text); 
 
 /* Light mode */
 [data-theme="light"] {
-  --bg: #f4f5f9; --bg-card: #ffffff; --bg-card2: #eef0f6;
-  --border: rgba(15,23,42,0.09); --border-light: rgba(15,23,42,0.16);
-  --text: #0f172a; --text-muted: #475569; --text-faint: #8a94a6;
+  /* soft grey tones, no pure white, so it is easy on the eyes */
+  --bg: #e4e6ec; --bg-card: #eff1f5; --bg-card2: #e0e3ea;
+  --border: rgba(15,23,42,0.11); --border-light: rgba(15,23,42,0.18);
+  --text: #111827; --text-muted: #434c5e; --text-faint: #6f788a;
   --purple-light: #4f46e5;
-  --shadow: 0 4px 24px rgba(15,23,42,0.08); --shadow-lg: 0 8px 40px rgba(15,23,42,0.16);
+  --shadow: 0 4px 24px rgba(15,23,42,0.07); --shadow-lg: 0 8px 40px rgba(15,23,42,0.14);
 }
 [data-theme="light"] body { background: var(--bg); }
-[data-theme="light"] .nav.scrolled { background: rgba(255,255,255,0.92); }
-[data-theme="light"] ::-webkit-scrollbar-thumb { background: #c7cbd6; }
+[data-theme="light"] .nav.scrolled { background: rgba(228,230,236,0.92); }
+[data-theme="light"] ::-webkit-scrollbar-thumb { background: #b9bec9; }
 [data-theme="light"] .modal { background: rgba(15,23,42,0.35); }
 
 @media (max-width: 1000px) {
