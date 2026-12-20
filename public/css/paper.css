@@ -1,49 +1,113 @@
-/* ===== "Calm Paper" look (Dec 2026 redesign) =====
-   Light is now the default: warm paper background, ink text, serif headlines, purple accent.
-   Dark mode is still in Settings; it keeps the old dark colors plus the new headline font. */
+/* ===== "Lime Night" look (Dec 2026 redesign) =====
+   Three colors: Midnight Black #0B0B0C, Pure White #FFFFFF, Lime Green #C6F432.
+   Serif headlines with an italic lime word, lime pill buttons, a lime glow behind the hero.
+   Dark is the default; Light (white + black + lime) is still in Settings. */
 
-/* Headline font for both themes */
-h1, h2, .hero-title, .section-title, .cta-title, .cta-card h2, .page-head h1, .page-head h2 {
-  font-family: 'Fraunces', Georgia, 'Times New Roman', serif;
-  font-weight: 600;
-  letter-spacing: -0.02em;
+:root, [data-theme="dark"] {
+  --bg: #0b0b0c; --bg-card: #121214; --bg-card2: #18181b;
+  --border: rgba(255,255,255,0.08); --border-light: rgba(255,255,255,0.16);
+  --text: #ffffff; --text-muted: #a1a1a6; --text-faint: #5c5c63;
+  --lime: #c6f432; --lime-ink: #0b0b0c; --lime-text: #c6f432;
+  --purple: #c6f432; --purple-light: #d7fa6a; --purple-dark: #a9d61a;
+  --green: #c6f432; --red: #ff5a5a;
+  --glass: rgba(11,11,12,0.86);
+  --on-accent: #0b0b0c;
 }
-.hero-title { font-size: clamp(2.6rem, 6.4vw, 4.6rem); }
-.gradient-text { font-style: italic; }
-.btn, .app-tab, .filter-tab { border-radius: 999px; }
-.stock-logo, .pos-logo { border-radius: 50%; }
-
-/* Light = Calm Paper */
 [data-theme="light"] {
-  --bg: #f6f3ec; --bg-card: #fffdf8; --bg-card2: #f0ece2;
-  --border: rgba(30,24,16,0.10); --border-light: rgba(30,24,16,0.22);
-  --text: #1b1814; --text-muted: #5b544a; --text-faint: #8d8578;
-  --purple: #5b2bd6; --purple-light: #5b2bd6; --purple-dark: #45209f;
-  --green: #137a4b; --red: #c2342e; --amber: #a86500;
-  --radius: 10px; --radius-sm: 6px;
-  --glass: rgba(246,243,236,0.92);
-  --shadow: 0 1px 2px rgba(30,24,16,.06), 0 6px 20px rgba(30,24,16,.05);
-  --shadow-lg: 0 2px 4px rgba(30,24,16,.06), 0 20px 50px rgba(30,24,16,.08);
+  --bg: #ffffff; --bg-card: #ffffff; --bg-card2: #f4f4f2;
+  --border: rgba(11,11,12,0.09); --border-light: rgba(11,11,12,0.18);
+  --text: #0b0b0c; --text-muted: #55555c; --text-faint: #8a8a90;
+  --lime: #c6f432; --lime-ink: #0b0b0c; --lime-text: #4d6b00;
+  --purple: #0b0b0c; --purple-light: #4d6b00; --purple-dark: #2a2a2e;
+  --green: #3f8a00; --red: #d93030;
+  --glass: rgba(255,255,255,0.9);
+  --on-accent: #ffffff;
   color-scheme: light;
 }
-[data-theme="light"] body { background: var(--bg); }
-[data-theme="light"] body::before { background: none; }
-[data-theme="light"] .hero-swirl { opacity: 0.07; filter: none; }
-[data-theme="light"] .page-swirl i { opacity: 0.06; }
-[data-theme="light"] .hero-grid { opacity: 0.5; }
-[data-theme="light"] .gradient-text { background: none; -webkit-text-fill-color: var(--purple); color: var(--purple); }
-[data-theme="light"] .btn-primary { background: #1b1814; color: #fffdf8; }
-[data-theme="light"] .btn-primary:hover { background: var(--purple); box-shadow: none; }
-[data-theme="light"] .btn-outline { border-color: #1b1814; }
-[data-theme="light"] .nav.scrolled,
-[data-theme="light"] .trade-body .nav { background: rgba(246,243,236,0.92); border-bottom: 1px solid rgba(30,24,16,0.12); box-shadow: none; }
-[data-theme="light"] .mobile-menu a.btn { color: #fffdf8; }
-[data-theme="light"] .dashboard-card, [data-theme="light"] .stock-card, [data-theme="light"] .panel,
-[data-theme="light"] .feature-card, [data-theme="light"] .pricing-card, [data-theme="light"] .ai-card,
-[data-theme="light"] .goal-card, [data-theme="light"] .testimonial, [data-theme="light"] .cta-card { box-shadow: var(--shadow); }
-[data-theme="light"] .app-tab.active, [data-theme="light"] .filter-tab.active { background: #1b1814; color: #fffdf8; }
-[data-theme="light"] .ai-chat-fab { background: #1b1814; color: #fffdf8; }
-[data-theme="light"] .mkt-status { background: #fff4e0; border-color: #e7c58a; color: #6b4600; }
-[data-theme="light"] .currency-pick option, [data-theme="light"] .lang-pick option { background: #fffdf8; color: #1b1814; }
-[data-theme="light"] ::-webkit-scrollbar-thumb { background: #cfc8ba; }
-[data-theme="light"] .stat-number { background: linear-gradient(135deg, #1b1814, var(--purple)); -webkit-background-clip: text; background-clip: text; }
+body { background: var(--bg); }
+body::before { background: none !important; }
+.hero-swirl, .page-swirl, .glow, .hero-grid { display: none !important; }
+
+/* Type: serif headlines, mono for small labels */
+h1, h2, .hero-title, .section-title, .cta-title, .cta-card h2, .page-head h1, .page-head h2 {
+  font-family: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+  font-weight: 400 !important;
+  letter-spacing: -0.015em;
+}
+.hero-title { font-size: clamp(3rem, 7.4vw, 5.6rem); line-height: 1.02; }
+.section-title { font-size: clamp(2.2rem, 4.6vw, 3.4rem); line-height: 1.05; }
+.gradient-text { background: none !important; -webkit-text-fill-color: var(--lime-text); color: var(--lime-text); font-style: italic; }
+.hero-sub, .section-label, .badge, .stat-label, .hero-stats small, .cash-label, .ps-label, .col-header {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
+.hero-sub { font-size: 0.95rem; max-width: 600px; }
+.section-label { letter-spacing: 0.14em; color: var(--lime-text) !important; }
+
+/* Buttons and pills */
+.btn, .app-tab, .filter-tab, .user-pill, .plan-pill, .quick-btn, .seg button { border-radius: 999px; }
+.btn-primary { background: var(--lime); color: var(--lime-ink); }
+.btn-primary:hover { background: #d7fa6a; color: var(--lime-ink); box-shadow: 0 0 30px rgba(198,244,50,0.35); }
+.btn-outline { background: transparent; border-color: var(--border-light); }
+.btn-outline:hover { border-color: var(--lime-text); color: var(--lime-text); background: transparent; }
+.app-tab.active, .filter-tab.active, .seg button.active, .seg .active { background: var(--lime) !important; color: var(--lime-ink) !important; }
+.ai-chat-fab { background: var(--lime) !important; color: var(--lime-ink) !important; box-shadow: 0 8px 30px rgba(198,244,50,0.3) !important; }
+.execute-btn:not(.sell-mode):not(.short-mode), .simulate-btn { background: var(--lime); color: var(--lime-ink); }
+.badge { background: rgba(198,244,50,0.08) !important; border-color: rgba(198,244,50,0.3) !important; color: var(--lime-text) !important; font-size: 12px; }
+.badge-dot, .dash-dot { background: var(--lime) !important; box-shadow: 0 0 8px var(--lime); }
+.lb-you-tag, .pricing-badge { background: var(--lime) !important; color: var(--lime-ink) !important; }
+.stock-logo, .pos-logo { border-radius: 50%; }
+
+/* Cards */
+.dashboard-card, .stock-card, .panel, .feature-card, .pricing-card, .ai-card, .goal-card, .testimonial, .cta-card { box-shadow: none !important; }
+.stock-card.selected, .pricing-card--featured { border-color: var(--lime-text) !important; }
+.lb-row.me { background: rgba(198,244,50,0.07); }
+.stat-number { background: none !important; -webkit-text-fill-color: var(--text); color: var(--text); font-family: 'Instrument Serif', Georgia, serif; font-weight: 400; }
+.nav.scrolled, .trade-body .nav { background: var(--glass) !important; border-bottom: 1px solid var(--border) !important; box-shadow: none; }
+.mkt-status { border-radius: 12px; }
+
+/* Lime glow behind the hero (vertical light rays from the bottom) */
+.hero-rays {
+  position: absolute; left: 50%; top: 120px; translate: -50% 0;
+  width: min(1000px, 130vw); height: 560px;
+  background:
+    radial-gradient(40% 55% at 50% 100%, rgba(198,244,50,0.30), transparent 70%),
+    repeating-linear-gradient(90deg, rgba(198,244,50,0.10) 0 2px, transparent 2px 14px);
+  -webkit-mask-image: radial-gradient(50% 85% at 50% 100%, #000 30%, transparent 75%);
+          mask-image: radial-gradient(50% 85% at 50% 100%, #000 30%, transparent 75%);
+  filter: blur(1px);
+  pointer-events: none;
+}
+[data-theme="light"] .hero-rays { opacity: 0.55; }
+
+/* Stats on both sides of the hero (big screens only) */
+.hero-stats { position: absolute; top: 300px; display: flex; flex-direction: column; gap: 40px; z-index: 1; pointer-events: none; }
+.hero-stats--left { left: max(32px, calc(50% - 640px)); text-align: left; }
+.hero-stats--right { right: max(32px, calc(50% - 640px)); text-align: right; }
+.hero-stats b { display: block; font: 400 2.4rem/1 'Instrument Serif', Georgia, serif; color: var(--text); }
+.hero-stats small { display: block; margin-top: 6px; max-width: 160px; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); line-height: 1.4; }
+.hero-stats--right small { margin-left: auto; }
+@media (max-width: 1180px) { .hero-stats { display: none; } }
+
+[data-theme="light"] .currency-pick option, [data-theme="light"] .lang-pick option { background: #fff; color: #0b0b0c; }
+::-webkit-scrollbar-thumb { background: #2a2a2e; }
+[data-theme="light"] ::-webkit-scrollbar-thumb { background: #cfcfd2; }
+
+.step-number { -webkit-text-stroke: 1px rgba(198,244,50,0.45); font-family: 'Instrument Serif', Georgia, serif; font-weight: 400; font-size: 3.4rem; }
+[data-theme="light"] .step-number { -webkit-text-stroke: 1px rgba(77,107,0,0.5); }
+.insight-bar { background: rgba(198,244,50,0.05) !important; border-top-color: rgba(198,244,50,0.18) !important; }
+.insight-bar svg { color: var(--lime-text); }
+.pricing-card--featured { background: linear-gradient(160deg, rgba(198,244,50,0.07), var(--bg-card) 60%); }
+.feature-icon.purple, .plan-pill { background: rgba(198,244,50,0.1); color: var(--lime-text); }
+.hero-actions { position: relative; z-index: 1; }
+
+/* Text on accent-colored things: black on lime (dark mode), white on black (light mode) */
+.ai-chat-fab, .ai-msg--user .ai-bubble, .ai-send-btn, .ai-pick.active, .sim-speed.active, button.btn-primary,
+.user-avatar, .range-btns button.active, .adm-btn.primary, .auth-btn { color: var(--on-accent) !important; }
+button.btn-primary, .auth-btn { background: var(--lime) !important; color: var(--lime-ink) !important; }
+.auth-btn:hover { background: #d7fa6a !important; box-shadow: 0 0 30px rgba(198,244,50,0.3) !important; }
+.auth-glow-1, .auth-glow-2 { background: rgba(198,244,50,0.07) !important; }
+.auth-logo-mark { box-shadow: none !important; }
+@media (max-width: 760px) {
+  .badge { font-size: 10.5px; letter-spacing: 0; }
+  .hero-sub { font-size: 0.86rem; }
+}
