@@ -1,0 +1,132 @@
+/* ===== Nexus Flo look: Navy + Cream, with one Electric Purple accent (Dec 2026 redesign) =====
+   Rule from hassan's design reel: two colors do 90% of the work (navy, cream);
+   the one unexpected color (electric purple, matching the swirl logo) only goes on the button you want pressed.
+   Green/red are only for gains and losses. Light (cream) is the default; Dark is navy. */
+
+:root, html[data-theme="light"] {
+  --navy: #14213d; --cream: #f5efe3; --accent: #7c3aed; --accent-hover: #6d28d9;
+  --bg: #f5efe3; --bg-card: #fffaf1; --bg-card2: #efe7d8;
+  --border: rgba(20,33,61,0.12); --border-light: rgba(20,33,61,0.22);
+  --text: #14213d; --text-muted: #4f5870; --text-faint: #5f6679;
+  --purple: #14213d; --purple-light: #14213d; --purple-dark: #0b1426;  /* old "brand" tokens now = navy */
+  --green: #177a4f; --red: #b42318; --amber: #8a5a00;
+  --on-accent: #ffffff; --on-navy: #f5efe3;
+  --glass: rgba(245,239,227,0.94);
+  --shadow: 0 1px 2px rgba(20,33,61,.06), 0 6px 18px rgba(20,33,61,.05);
+  --shadow-lg: 0 2px 4px rgba(20,33,61,.06), 0 18px 44px rgba(20,33,61,.08);
+  color-scheme: light;
+}
+html[data-theme="dark"] {
+  --bg: #0f1a31; --bg-card: #16233f; --bg-card2: #1c2b4b;
+  --border: rgba(245,239,227,0.10); --border-light: rgba(245,239,227,0.20);
+  --text: #f5efe3; --text-muted: #b9c0d0; --text-faint: #9aa3b8;
+  --purple: #f5efe3; --purple-light: #f5efe3; --purple-dark: #d9d2c4;
+  --green: #4ade80; --red: #f87171; --amber: #fbbf24;
+  --on-navy: #14213d;
+  --glass: rgba(15,26,49,0.94);
+  color-scheme: dark;
+}
+body { background: var(--bg); }
+body::before { background: none !important; }
+.hero-swirl, .page-swirl, .glow, .hero-grid, .hero-rays { display: none !important; }
+
+/* Type: serif headlines, plain italics for the highlight word (no accent color on headings) */
+h1, h2, .hero-title, .section-title, .cta-title, .cta-card h2, .page-head h1, .page-head h2 {
+  font-family: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+  font-weight: 400 !important;
+  letter-spacing: -0.01em;
+}
+.hero-title { font-size: clamp(3rem, 7.2vw, 5.4rem); line-height: 1.03; }
+.section-title { font-size: clamp(2.2rem, 4.6vw, 3.3rem); line-height: 1.06; }
+.gradient-text { background: none !important; -webkit-text-fill-color: currentColor; color: inherit; font-style: italic; }
+.section-label, .stat-label, .hero-stats small, .cash-label, .ps-label {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
+.section-label { letter-spacing: 0.14em; color: var(--text-muted) !important; }
+
+/* Home hero is a navy band with cream text (the second base color) */
+.hero { background: var(--navy); color: var(--cream); padding-bottom: 72px; }
+.hero .hero-title, .hero .hero-sub, .hero-stats b { color: var(--cream); }
+.hero .hero-sub { color: #c9cfdc; }
+.hero .badge { background: transparent !important; border: 1px solid rgba(245,239,227,0.3) !important; color: var(--cream) !important; }
+.hero .badge-dot { background: var(--cream) !important; box-shadow: none !important; }
+.hero .btn-outline { color: var(--cream); border-color: rgba(245,239,227,0.45); }
+.hero .btn-outline:hover { color: var(--cream); border-color: var(--cream); background: rgba(245,239,227,0.06); }
+.hero-visual { margin-top: 8px; }
+.hero .dashboard-card { border-radius: 16px; border-bottom: 1px solid var(--border); }
+body:has(.hero) .nav:not(.scrolled) .nav-links a, body:has(.hero) .nav:not(.scrolled) .logo,
+body:has(.hero) .nav:not(.scrolled) .btn-ghost { color: var(--cream); }
+body:has(.hero) .nav:not(.scrolled) .hamburger span { background: var(--cream); }
+html[data-theme="dark"] .hero { background: #0a1326; }
+
+/* Buttons: purple ONLY on the main action; everything else is navy or outline */
+.btn, .app-tab, .filter-tab, .user-pill, .plan-pill, .quick-btn, .seg button, .range-btns button { border-radius: 999px; }
+.btn-primary, button.btn-primary, .auth-btn, .execute-btn:not(.sell-mode):not(.short-mode), .adm-btn.primary {
+  background: var(--accent) !important; color: var(--on-accent) !important; border-color: var(--accent) !important; box-shadow: none !important;
+}
+.btn-primary:hover, button.btn-primary:hover, .auth-btn:hover, .execute-btn:not(.sell-mode):not(.short-mode):hover { background: var(--accent-hover) !important; transform: none; }
+.btn-outline { background: transparent; border-color: var(--border-light); color: var(--text); }
+.btn-outline:hover { border-color: var(--text); color: var(--text); background: transparent; }
+/* Secondary filled things (active tabs, toggles, chat bubble) are navy, not purple */
+.app-tab.active, .filter-tab.active, .seg button.active, .range-btns button.active, .ai-pick.active, .sim-speed.active,
+.ai-chat-fab, .ai-msg--user .ai-bubble, .ai-send-btn, .user-avatar, .simulate-btn, .lb-you-tag, .pricing-badge {
+  background: var(--purple) !important; color: var(--on-navy) !important; border-color: var(--purple) !important; box-shadow: none !important;
+}
+.badge { background: transparent !important; border-color: var(--border-light) !important; color: var(--text-muted) !important; }
+.badge-dot, .dash-dot { background: var(--green) !important; box-shadow: none !important; }
+.stock-logo, .pos-logo { border-radius: 50%; }
+
+/* Cards: flat, thin borders, no glow */
+.dashboard-card, .stock-card, .panel, .feature-card, .pricing-card, .ai-card, .goal-card, .testimonial, .cta-card { box-shadow: var(--shadow) !important; }
+html[data-theme="dark"] .dashboard-card, html[data-theme="dark"] .stock-card, html[data-theme="dark"] .panel { box-shadow: none !important; }
+.stock-card.selected, .pricing-card--featured { border-color: var(--text) !important; background: var(--bg-card) !important; }
+.lb-row.me { background: var(--bg-card2); }
+.stat-number { background: none !important; -webkit-text-fill-color: var(--text); color: var(--text); font-family: 'Instrument Serif', Georgia, serif; font-weight: 400; }
+.step-number { -webkit-text-stroke: 1px var(--text-faint); font-family: 'Instrument Serif', Georgia, serif; font-weight: 400; font-size: 3.4rem; }
+.insight-bar { background: var(--bg-card2) !important; border-top-color: var(--border) !important; }
+.feature-icon.purple, .plan-pill { background: var(--bg-card2); color: var(--text); }
+.nav.scrolled, .trade-body .nav { background: var(--glass) !important; border-bottom: 1px solid var(--border) !important; box-shadow: none; }
+.auth-glow-1, .auth-glow-2 { display: none !important; }
+.auth-logo-mark, .logo-mark { box-shadow: none !important; }
+.cta-card::before, .cta-card::after { display: none !important; }
+
+/* Stats on both sides of the hero (big screens only), real numbers */
+.hero-stats { position: absolute; top: 300px; display: flex; flex-direction: column; gap: 40px; z-index: 1; pointer-events: none; }
+.hero-stats--left { left: max(32px, calc(50% - 640px)); text-align: left; }
+.hero-stats--right { right: max(32px, calc(50% - 640px)); text-align: right; }
+.hero-stats b { display: block; font: 400 2.4rem/1 'Instrument Serif', Georgia, serif; }
+.hero-stats small { display: block; margin-top: 6px; max-width: 160px; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; color: #aeb6c8; line-height: 1.4; }
+.hero-stats--right small { margin-left: auto; }
+@media (max-width: 1180px) { .hero-stats { display: none; } }
+
+/* Accessibility: visible focus ring, bigger tap targets on phones */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+html[data-theme="dark"] :focus-visible { outline-color: var(--cream); }
+@media (max-width: 760px) {
+  .btn, .app-tab, .filter-tab, .quick-btn, .ai-chat-fab { min-height: 44px; }
+}
+
+.currency-pick option, .lang-pick option { background: var(--bg-card); color: var(--text); }
+::-webkit-scrollbar-thumb { background: rgba(20,33,61,0.25); }
+html[data-theme="dark"] ::-webkit-scrollbar-thumb { background: rgba(245,239,227,0.2); }
+.hero .dashboard-card { color: var(--text); }
+body:has(.hero) .nav:not(.scrolled) .currency-pick, body:has(.hero) .nav:not(.scrolled) .lang-pick {
+  background-color: transparent; color: var(--cream); border-color: rgba(245,239,227,0.35);
+}
+/* The theme buttons carry data-theme too; keep them on the page's colors */
+#themeSeg button { --purple: inherit; --bg-card2: inherit; --bg-card: inherit; --border: inherit; --border-light: inherit; --text: inherit; --text-muted: inherit; --purple-light: inherit; }
+
+/* ===== Motion (GSAP + Lenis), see public/js/motion.js ===== */
+html.motion-pending .hero-content, html.motion-pending .hero-stats, html.motion-pending .hero-visual { opacity: 0; }
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+.lenis.lenis-stopped { overflow: hidden; }
+/* Shine sweep across the main button on hover (like React Bits shiny buttons) */
+.btn-primary, .auth-btn { position: relative; overflow: hidden; isolation: isolate; }
+.btn-primary::after, .auth-btn::after {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,0.45) 50%, transparent 70%);
+  transform: translateX(-120%); transition: transform 0.7s ease;
+}
+.btn-primary:hover::after, .auth-btn:hover::after { transform: translateX(120%); }
+@media (prefers-reduced-motion: reduce) { .btn-primary::after, .auth-btn::after { display: none; } }

@@ -81,6 +81,7 @@ async function doSearch() {
     showExactCount(data.universe);
     const u = document.getElementById('statUniverse');
     if (u && data.universe > 1000) u.textContent = data.universe.toLocaleString();
+    if (data.universe > 1000) document.querySelectorAll('.js-universe').forEach(el => { el.textContent = data.universe.toLocaleString(); });
   } catch { marketList.innerHTML = '<div class="market-empty">Could not load prices. Try again soon.</div>'; }
   marketList.classList.remove('loading');
 }

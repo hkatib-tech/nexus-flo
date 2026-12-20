@@ -55,7 +55,7 @@
 
   // ===== APPEARANCE =====
   function markSeg(seg, attr, val) { seg.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset[attr] === String(val))); }
-  const curTheme = () => localStorage.getItem('nexusTheme') || 'dark';
+  const curTheme = () => localStorage.getItem('nexusTheme') || 'light';
   const curSize  = () => localStorage.getItem('nexusTextSize') || '1';
   markSeg($('themeSeg'), 'theme', curTheme());
   markSeg($('sizeSeg'), 'size', curSize());

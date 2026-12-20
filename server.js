@@ -128,6 +128,9 @@ app.use((req, res, next) => {
   next();
 });
 app.use(express.static(path.join(__dirname, 'public')));
+// Animation libraries (GSAP + ScrollTrigger, Lenis smooth scroll), served from our own server
+app.use('/vendor/gsap', express.static(path.join(__dirname, 'node_modules', 'gsap', 'dist'), { maxAge: '7d' }));
+app.use('/vendor/lenis', express.static(path.join(__dirname, 'node_modules', 'lenis', 'dist'), { maxAge: '7d' }));
 
 function startSession(req, user, remember) {
   req.session = {

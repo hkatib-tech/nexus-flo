@@ -684,6 +684,7 @@ const aiSend     = document.getElementById('aiSend');
 let aiTyping = false;
 
 chatFab.addEventListener('click',   () => { chatPanel.classList.add('open');    chatFab.classList.add('hidden');    aiInput.focus(); });
+chatFab.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); chatFab.click(); } });
 chatClose.addEventListener('click', () => { chatPanel.classList.remove('open'); chatFab.classList.remove('hidden'); });
 
 async function sendAiMessage() {
