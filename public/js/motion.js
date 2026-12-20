@@ -88,8 +88,9 @@
   });
 
   // ---- Magnet effect on the main (purple) buttons, mouse/trackpad only ----
-  if (finePointer) {
-    $$('.btn-primary, .auth-btn').forEach(function (btn) {
+  // (home page only: on other pages these buttons have their own entrance tweens)
+  if (finePointer && hero) {
+    $$('.btn-primary').forEach(function (btn) {
       var xTo = gsap.quickTo(btn, 'x', { duration: 0.4, ease: 'power3' });
       var yTo = gsap.quickTo(btn, 'y', { duration: 0.4, ease: 'power3' });
       btn.addEventListener('pointermove', function (e) {
@@ -101,8 +102,95 @@
     });
   }
 
-  // ---- App pages: soft fade-in of the page title and panels ----
-  if (!hero && $('.trade-body')) {
-    gsap.from('.page-head, .trade-main .panel', { y: 16, opacity: 0, duration: 0.5, stagger: 0.05, ease: 'power2.out', clearProps: 'transform,opacity' });
+  // ================= App pages (market, portfolio, leaderboard, settings, admin) =================
+  // The stock list is redrawn every couple of seconds with new prices, so we only animate
+  // at moments the person causes: opening a page, picking a filter, picking a stock, opening a box.
+  var EASE = 'power3.out';
+  var enter = function (targets, opts) {
+    targets = Array.prototype.filter.call(targets, Boolean);
+    if (!targets.length) return;
+    gsap.killTweensOf(targets);
+    gsap.fromTo(targets, Object.assign({ y: 18, opacity: 0 }, opts && opts.from),
+      Object.assign({ y: 0, opacity: 1, duration: 0.55, ease: EASE, stagger: 0.045, clearProps: 'transform,opacity' }, opts && opts.to));
+  };
+  var firstN = function (sel, root, n) { return $$(sel, root).slice(0, n); };
+
+  function enterPage(page) {
+    if (!page) return;
+    var bits = [$('.page-head', page)]
+      .concat(firstN('.portfolio-bar, .chart-card, .panel, .set-card, .danger-card, .sim-card', page, 8))
+      .concat(firstN('.stock-card', page, 8))
+      .concat(firstN('.lb-row', page, 10));
+    enter(bits);
+  }
+
+  if ($('.trade-body')) {
+    // Page open, and every switch between Market / Portfolio / Leaderboard / Settings
+    enterPage($('.page:not([hidden])') || $('.trade-main'));
+    var pageObs = new MutationObserver(function (muts) {
+      muts.forEach(function (m) { if (m.target.classList.contains('page') && !m.target.hidden) enterPage(m.target); });
+    });
+    $$('.page').forEach(function (p) { pageObs.observe(p, { attributes: true, attributeFilter: ['hidden'] }); });
+
+    // Leaderboard rows arrive after a fetch: animate them the first time they show up
+    var lb = $('[data-page="leaderboard"]');
+    if (lb) new MutationObserver(function (muts, obs) {
+      var rows = firstN('.lb-row', lb, 12);
+      if (rows.length > 1 && !lb.hidden) { enter(rows, { to: { stagger: 0.035 } }); obs.disconnect(); }
+    }).observe(lb, { childList: true, subtree: true });
+
+    // Filter chips (All / Day Trade / Long Term / Favorites): cards cascade in
+    document.addEventListener('click', function (e) {
+      if (e.target.closest('.filter-tab')) requestAnimationFrame(function () { enter(firstN('.stock-card, .positions-empty', $('#stockList'), 10), { from: { y: 12 } }); });
+      // Picking a stock: the trade box slides in
+      var card = e.target.closest('.stock-card');
+      if (card && !e.target.closest('.fav-star')) requestAnimationFrame(function () {
+        var form = $('#panelForm');
+        if (form) enter([$('.panel-stock-header', form) || form.firstElementChild].concat(firstN('.tab-row, .form-group, .quick-amounts, .order-summary, .execute-btn', form, 6)), { from: { y: 10, opacity: 0 }, to: { duration: 0.45, stagger: 0.035 } });
+      });
+      // Buy / Short / Sell tabs: the form gently swaps
+      if (e.target.closest('.tab-btn')) enter(firstN('.form-group, .order-summary, .execute-btn', $('#panelForm'), 4), { from: { y: 6 }, to: { duration: 0.35, stagger: 0.03 } });
+    });
+
+    // Pop-up boxes (simulator, plans, goal planner...): scale in when opened
+    $$('.modal').forEach(function (m) {
+      new MutationObserver(function () {
+        if (m.classList.contains('open')) {
+          var box = $('.modal-box', m);
+          gsap.fromTo(m, { opacity: 0 }, { opacity: 1, duration: 0.25, ease: 'power1.out', clearProps: 'opacity' });
+          if (box) gsap.fromTo(box, { y: 24, scale: 0.97, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.45, ease: EASE, clearProps: 'transform,opacity' });
+        }
+      }).observe(m, { attributes: true, attributeFilter: ['class'] });
+    });
+
+    // AI chat: panel rises in, and each new message slides up
+    var chat = $('#chatPanel');
+    if (chat) new MutationObserver(function () {
+      if (chat.classList.contains('open')) gsap.fromTo(chat, { y: 24, opacity: 0, scale: 0.98 }, { y: 0, opacity: 1, scale: 1, duration: 0.4, ease: EASE, clearProps: 'transform,opacity' });
+    }).observe(chat, { attributes: true, attributeFilter: ['class'] });
+    var msgs = $('#aiMessages');
+    if (msgs) new MutationObserver(function (muts) {
+      muts.forEach(function (m) { Array.prototype.forEach.call(m.addedNodes, function (n) {
+        if (n.nodeType === 1) gsap.from(n, { y: 12, opacity: 0, duration: 0.35, ease: 'power2.out', clearProps: 'transform,opacity' });
+      }); });
+    }).observe(msgs, { childList: true });
+  }
+
+  // Admin page (no .page sections): panels fade up on open
+  if (!hero && !$('.trade-body') && $('.trade-main')) enter(firstN('.page-head, .panel', $('.trade-main'), 8));
+
+  // ================= Sign-in page =================
+  var auth = $('.auth-card');
+  if (auth) {
+    gsap.timeline({ defaults: { ease: EASE } })
+      .from(auth, { y: 30, opacity: 0, scale: 0.98, duration: 0.7, clearProps: 'transform,opacity' })
+      .from($$('.auth-logo, .auth-tabs', auth), { y: 10, opacity: 0, stagger: 0.08, duration: 0.45, clearProps: 'transform,opacity' }, '-=0.35')
+      .from($$('form:not([style*="none"]) > *', auth), { y: 10, opacity: 0, stagger: 0.04, duration: 0.4, clearProps: 'transform,opacity' }, '-=0.25');
+    // Switching Sign In <-> Create Account: the new form's fields cascade in
+    $$('.auth-form', auth).forEach(function (f) {
+      new MutationObserver(function () {
+        if (f.style.display !== 'none') enter(f.children, { from: { y: 8 }, to: { duration: 0.35, stagger: 0.03 } });
+      }).observe(f, { attributes: true, attributeFilter: ['style'] });
+    });
   }
 })();
