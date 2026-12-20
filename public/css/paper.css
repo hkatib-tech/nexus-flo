@@ -114,3 +114,18 @@ body:has(.hero) .nav:not(.scrolled) .currency-pick, body:has(.hero) .nav:not(.sc
 }
 /* The theme buttons carry data-theme too; keep them on the page's colors */
 #themeSeg button { --purple: inherit; --bg-card2: inherit; --bg-card: inherit; --border: inherit; --border-light: inherit; --text: inherit; --text-muted: inherit; --purple-light: inherit; }
+
+/* ===== Motion (GSAP + Lenis), see public/js/motion.js ===== */
+html.motion-pending .hero-content, html.motion-pending .hero-stats, html.motion-pending .hero-visual { opacity: 0; }
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+.lenis.lenis-stopped { overflow: hidden; }
+/* Shine sweep across the main button on hover (like React Bits shiny buttons) */
+.btn-primary, .auth-btn { position: relative; overflow: hidden; isolation: isolate; }
+.btn-primary::after, .auth-btn::after {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,0.45) 50%, transparent 70%);
+  transform: translateX(-120%); transition: transform 0.7s ease;
+}
+.btn-primary:hover::after, .auth-btn:hover::after { transform: translateX(120%); }
+@media (prefers-reduced-motion: reduce) { .btn-primary::after, .auth-btn::after { display: none; } }
