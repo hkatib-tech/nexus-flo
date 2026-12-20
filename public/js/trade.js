@@ -756,7 +756,7 @@ function renderAiHeader() {
 function renderAiPicker() {
   document.getElementById('aiPicker').innerHTML = config.ais.map(ai => {
     const locked = !me.plan.ais.includes(ai.id);
-    return `<button class="ai-pick ${ai.id === currentAi ? 'active' : ''} ${locked ? 'locked' : ''}" data-ai="${ai.id}" title="${escapeHtml(ai.title)}${locked ? ' (upgrade to unlock)' : ''}">
+    return `<button class="ai-pick ${ai.id === currentAi ? 'active' : ''} ${locked ? 'locked' : ''}" data-ai="${ai.id}" title="${escapeHtml(ai.title)}${locked ? ' (switch plan to unlock)' : ''}">
       <span>${ai.emoji}</span>${escapeHtml(ai.name)}${locked ? ' 🔒' : ''}</button>`;
   }).join('');
   document.querySelectorAll('.ai-pick').forEach(b => b.addEventListener('click', () => {
@@ -775,7 +775,7 @@ function openPlanModal() {
     const p = config.plans[id];
     const aiNames = p.ais.map(a => config.ais.find(x => x.id === a).name).join(', ');
     return `<div class="plan-option ${me.plan.id === id ? 'current' : ''}">
-      <div class="plan-option-head"><strong>${p.name}</strong><span>${p.price ? Cur.fmt0(p.price) : 'Free'}/mo</span></div>
+      <div class="plan-option-head"><strong>${p.name}</strong><span>${window.NexusApp?.native ? 'Free' : `${p.price ? Cur.fmt0(p.price) : 'Free'}/mo`}</span></div>
       <div class="goal-muted">${p.ais.length} AI${p.ais.length > 1 ? 's' : ''}: ${aiNames}</div>
       <div class="goal-muted">${p.dailyMessages == null ? 'Unlimited' : p.dailyMessages} AI messages a day${p.autopilot ? ' · AI invests for you' : ''}</div>
       ${me.plan.id === id ? '<span class="plan-current">Current plan</span>' : `<button class="btn btn-outline btn-full" data-plan="${id}">Switch to ${p.name}</button>`}
