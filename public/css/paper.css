@@ -1,0 +1,49 @@
+/* ===== "Calm Paper" look (Dec 2026 redesign) =====
+   Light is now the default: warm paper background, ink text, serif headlines, purple accent.
+   Dark mode is still in Settings; it keeps the old dark colors plus the new headline font. */
+
+/* Headline font for both themes */
+h1, h2, .hero-title, .section-title, .cta-title, .cta-card h2, .page-head h1, .page-head h2 {
+  font-family: 'Fraunces', Georgia, 'Times New Roman', serif;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.hero-title { font-size: clamp(2.6rem, 6.4vw, 4.6rem); }
+.gradient-text { font-style: italic; }
+.btn, .app-tab, .filter-tab { border-radius: 999px; }
+.stock-logo, .pos-logo { border-radius: 50%; }
+
+/* Light = Calm Paper */
+[data-theme="light"] {
+  --bg: #f6f3ec; --bg-card: #fffdf8; --bg-card2: #f0ece2;
+  --border: rgba(30,24,16,0.10); --border-light: rgba(30,24,16,0.22);
+  --text: #1b1814; --text-muted: #5b544a; --text-faint: #8d8578;
+  --purple: #5b2bd6; --purple-light: #5b2bd6; --purple-dark: #45209f;
+  --green: #137a4b; --red: #c2342e; --amber: #a86500;
+  --radius: 10px; --radius-sm: 6px;
+  --glass: rgba(246,243,236,0.92);
+  --shadow: 0 1px 2px rgba(30,24,16,.06), 0 6px 20px rgba(30,24,16,.05);
+  --shadow-lg: 0 2px 4px rgba(30,24,16,.06), 0 20px 50px rgba(30,24,16,.08);
+  color-scheme: light;
+}
+[data-theme="light"] body { background: var(--bg); }
+[data-theme="light"] body::before { background: none; }
+[data-theme="light"] .hero-swirl { opacity: 0.07; filter: none; }
+[data-theme="light"] .page-swirl i { opacity: 0.06; }
+[data-theme="light"] .hero-grid { opacity: 0.5; }
+[data-theme="light"] .gradient-text { background: none; -webkit-text-fill-color: var(--purple); color: var(--purple); }
+[data-theme="light"] .btn-primary { background: #1b1814; color: #fffdf8; }
+[data-theme="light"] .btn-primary:hover { background: var(--purple); box-shadow: none; }
+[data-theme="light"] .btn-outline { border-color: #1b1814; }
+[data-theme="light"] .nav.scrolled,
+[data-theme="light"] .trade-body .nav { background: rgba(246,243,236,0.92); border-bottom: 1px solid rgba(30,24,16,0.12); box-shadow: none; }
+[data-theme="light"] .mobile-menu a.btn { color: #fffdf8; }
+[data-theme="light"] .dashboard-card, [data-theme="light"] .stock-card, [data-theme="light"] .panel,
+[data-theme="light"] .feature-card, [data-theme="light"] .pricing-card, [data-theme="light"] .ai-card,
+[data-theme="light"] .goal-card, [data-theme="light"] .testimonial, [data-theme="light"] .cta-card { box-shadow: var(--shadow); }
+[data-theme="light"] .app-tab.active, [data-theme="light"] .filter-tab.active { background: #1b1814; color: #fffdf8; }
+[data-theme="light"] .ai-chat-fab { background: #1b1814; color: #fffdf8; }
+[data-theme="light"] .mkt-status { background: #fff4e0; border-color: #e7c58a; color: #6b4600; }
+[data-theme="light"] .currency-pick option, [data-theme="light"] .lang-pick option { background: #fffdf8; color: #1b1814; }
+[data-theme="light"] ::-webkit-scrollbar-thumb { background: #cfc8ba; }
+[data-theme="light"] .stat-number { background: linear-gradient(135deg, #1b1814, var(--purple)); -webkit-background-clip: text; background-clip: text; }
