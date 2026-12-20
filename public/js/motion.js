@@ -87,7 +87,7 @@
     if (el.firstChild && el.firstChild.nodeType === 3) countUp(el);
   });
 
-  // ---- Magnet effect on the main (coral) buttons, mouse/trackpad only ----
+  // ---- Magnet effect on the main (purple) buttons, mouse/trackpad only ----
   if (finePointer) {
     $$('.btn-primary, .auth-btn').forEach(function (btn) {
       var xTo = gsap.quickTo(btn, 'x', { duration: 0.4, ease: 'power3' });

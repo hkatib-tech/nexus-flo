@@ -1,16 +1,16 @@
-/* ===== Nexus Flo look: Navy + Cream, with one Coral accent (Dec 2026 redesign) =====
+/* ===== Nexus Flo look: Navy + Cream, with one Electric Purple accent (Dec 2026 redesign) =====
    Rule from hassan's design reel: two colors do 90% of the work (navy, cream);
-   the one unexpected color (coral) only goes on the button you want pressed.
+   the one unexpected color (electric purple, matching the swirl logo) only goes on the button you want pressed.
    Green/red are only for gains and losses. Light (cream) is the default; Dark is navy. */
 
 :root, html[data-theme="light"] {
-  --navy: #14213d; --cream: #f5efe3; --coral: #ff6b5b; --coral-hover: #ff8576;
+  --navy: #14213d; --cream: #f5efe3; --accent: #7c3aed; --accent-hover: #6d28d9;
   --bg: #f5efe3; --bg-card: #fffaf1; --bg-card2: #efe7d8;
   --border: rgba(20,33,61,0.12); --border-light: rgba(20,33,61,0.22);
   --text: #14213d; --text-muted: #4f5870; --text-faint: #5f6679;
   --purple: #14213d; --purple-light: #14213d; --purple-dark: #0b1426;  /* old "brand" tokens now = navy */
   --green: #177a4f; --red: #b42318; --amber: #8a5a00;
-  --on-accent: #14213d; --on-navy: #f5efe3;
+  --on-accent: #ffffff; --on-navy: #f5efe3;
   --glass: rgba(245,239,227,0.94);
   --shadow: 0 1px 2px rgba(20,33,61,.06), 0 6px 18px rgba(20,33,61,.05);
   --shadow-lg: 0 2px 4px rgba(20,33,61,.06), 0 18px 44px rgba(20,33,61,.08);
@@ -59,15 +59,15 @@ body:has(.hero) .nav:not(.scrolled) .btn-ghost { color: var(--cream); }
 body:has(.hero) .nav:not(.scrolled) .hamburger span { background: var(--cream); }
 html[data-theme="dark"] .hero { background: #0a1326; }
 
-/* Buttons: coral ONLY on the main action; everything else is navy or outline */
+/* Buttons: purple ONLY on the main action; everything else is navy or outline */
 .btn, .app-tab, .filter-tab, .user-pill, .plan-pill, .quick-btn, .seg button, .range-btns button { border-radius: 999px; }
 .btn-primary, button.btn-primary, .auth-btn, .execute-btn:not(.sell-mode):not(.short-mode), .adm-btn.primary {
-  background: var(--coral) !important; color: var(--on-accent) !important; border-color: var(--coral) !important; box-shadow: none !important;
+  background: var(--accent) !important; color: var(--on-accent) !important; border-color: var(--accent) !important; box-shadow: none !important;
 }
-.btn-primary:hover, button.btn-primary:hover, .auth-btn:hover, .execute-btn:not(.sell-mode):not(.short-mode):hover { background: var(--coral-hover) !important; transform: none; }
+.btn-primary:hover, button.btn-primary:hover, .auth-btn:hover, .execute-btn:not(.sell-mode):not(.short-mode):hover { background: var(--accent-hover) !important; transform: none; }
 .btn-outline { background: transparent; border-color: var(--border-light); color: var(--text); }
 .btn-outline:hover { border-color: var(--text); color: var(--text); background: transparent; }
-/* Secondary filled things (active tabs, toggles, chat bubble) are navy, not coral */
+/* Secondary filled things (active tabs, toggles, chat bubble) are navy, not purple */
 .app-tab.active, .filter-tab.active, .seg button.active, .range-btns button.active, .ai-pick.active, .sim-speed.active,
 .ai-chat-fab, .ai-msg--user .ai-bubble, .ai-send-btn, .user-avatar, .simulate-btn, .lb-you-tag, .pricing-badge {
   background: var(--purple) !important; color: var(--on-navy) !important; border-color: var(--purple) !important; box-shadow: none !important;
@@ -100,7 +100,8 @@ html[data-theme="dark"] .dashboard-card, html[data-theme="dark"] .stock-card, ht
 @media (max-width: 1180px) { .hero-stats { display: none; } }
 
 /* Accessibility: visible focus ring, bigger tap targets on phones */
-:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+html[data-theme="dark"] :focus-visible { outline-color: var(--cream); }
 @media (max-width: 760px) {
   .btn, .app-tab, .filter-tab, .quick-btn, .ai-chat-fab { min-height: 44px; }
 }
