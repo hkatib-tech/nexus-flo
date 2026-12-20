@@ -1,113 +1,116 @@
-/* ===== "Lime Night" look (Dec 2026 redesign) =====
-   Three colors: Midnight Black #0B0B0C, Pure White #FFFFFF, Lime Green #C6F432.
-   Serif headlines with an italic lime word, lime pill buttons, a lime glow behind the hero.
-   Dark is the default; Light (white + black + lime) is still in Settings. */
+/* ===== Nexus Flo look: Navy + Cream, with one Coral accent (Dec 2026 redesign) =====
+   Rule from hassan's design reel: two colors do 90% of the work (navy, cream);
+   the one unexpected color (coral) only goes on the button you want pressed.
+   Green/red are only for gains and losses. Light (cream) is the default; Dark is navy. */
 
-:root, [data-theme="dark"] {
-  --bg: #0b0b0c; --bg-card: #121214; --bg-card2: #18181b;
-  --border: rgba(255,255,255,0.08); --border-light: rgba(255,255,255,0.16);
-  --text: #ffffff; --text-muted: #a1a1a6; --text-faint: #5c5c63;
-  --lime: #c6f432; --lime-ink: #0b0b0c; --lime-text: #c6f432;
-  --purple: #c6f432; --purple-light: #d7fa6a; --purple-dark: #a9d61a;
-  --green: #c6f432; --red: #ff5a5a;
-  --glass: rgba(11,11,12,0.86);
-  --on-accent: #0b0b0c;
-}
-[data-theme="light"] {
-  --bg: #ffffff; --bg-card: #ffffff; --bg-card2: #f4f4f2;
-  --border: rgba(11,11,12,0.09); --border-light: rgba(11,11,12,0.18);
-  --text: #0b0b0c; --text-muted: #55555c; --text-faint: #8a8a90;
-  --lime: #c6f432; --lime-ink: #0b0b0c; --lime-text: #4d6b00;
-  --purple: #0b0b0c; --purple-light: #4d6b00; --purple-dark: #2a2a2e;
-  --green: #3f8a00; --red: #d93030;
-  --glass: rgba(255,255,255,0.9);
-  --on-accent: #ffffff;
+:root, html[data-theme="light"] {
+  --navy: #14213d; --cream: #f5efe3; --coral: #ff6b5b; --coral-hover: #ff8576;
+  --bg: #f5efe3; --bg-card: #fffaf1; --bg-card2: #efe7d8;
+  --border: rgba(20,33,61,0.12); --border-light: rgba(20,33,61,0.22);
+  --text: #14213d; --text-muted: #4f5870; --text-faint: #5f6679;
+  --purple: #14213d; --purple-light: #14213d; --purple-dark: #0b1426;  /* old "brand" tokens now = navy */
+  --green: #177a4f; --red: #b42318; --amber: #8a5a00;
+  --on-accent: #14213d; --on-navy: #f5efe3;
+  --glass: rgba(245,239,227,0.94);
+  --shadow: 0 1px 2px rgba(20,33,61,.06), 0 6px 18px rgba(20,33,61,.05);
+  --shadow-lg: 0 2px 4px rgba(20,33,61,.06), 0 18px 44px rgba(20,33,61,.08);
   color-scheme: light;
+}
+html[data-theme="dark"] {
+  --bg: #0f1a31; --bg-card: #16233f; --bg-card2: #1c2b4b;
+  --border: rgba(245,239,227,0.10); --border-light: rgba(245,239,227,0.20);
+  --text: #f5efe3; --text-muted: #b9c0d0; --text-faint: #9aa3b8;
+  --purple: #f5efe3; --purple-light: #f5efe3; --purple-dark: #d9d2c4;
+  --green: #4ade80; --red: #f87171; --amber: #fbbf24;
+  --on-navy: #14213d;
+  --glass: rgba(15,26,49,0.94);
+  color-scheme: dark;
 }
 body { background: var(--bg); }
 body::before { background: none !important; }
-.hero-swirl, .page-swirl, .glow, .hero-grid { display: none !important; }
+.hero-swirl, .page-swirl, .glow, .hero-grid, .hero-rays { display: none !important; }
 
-/* Type: serif headlines, mono for small labels */
+/* Type: serif headlines, plain italics for the highlight word (no accent color on headings) */
 h1, h2, .hero-title, .section-title, .cta-title, .cta-card h2, .page-head h1, .page-head h2 {
   font-family: 'Instrument Serif', Georgia, 'Times New Roman', serif;
   font-weight: 400 !important;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.01em;
 }
-.hero-title { font-size: clamp(3rem, 7.4vw, 5.6rem); line-height: 1.02; }
-.section-title { font-size: clamp(2.2rem, 4.6vw, 3.4rem); line-height: 1.05; }
-.gradient-text { background: none !important; -webkit-text-fill-color: var(--lime-text); color: var(--lime-text); font-style: italic; }
-.hero-sub, .section-label, .badge, .stat-label, .hero-stats small, .cash-label, .ps-label, .col-header {
+.hero-title { font-size: clamp(3rem, 7.2vw, 5.4rem); line-height: 1.03; }
+.section-title { font-size: clamp(2.2rem, 4.6vw, 3.3rem); line-height: 1.06; }
+.gradient-text { background: none !important; -webkit-text-fill-color: currentColor; color: inherit; font-style: italic; }
+.section-label, .stat-label, .hero-stats small, .cash-label, .ps-label {
   font-family: 'JetBrains Mono', ui-monospace, monospace;
 }
-.hero-sub { font-size: 0.95rem; max-width: 600px; }
-.section-label { letter-spacing: 0.14em; color: var(--lime-text) !important; }
+.section-label { letter-spacing: 0.14em; color: var(--text-muted) !important; }
 
-/* Buttons and pills */
-.btn, .app-tab, .filter-tab, .user-pill, .plan-pill, .quick-btn, .seg button { border-radius: 999px; }
-.btn-primary { background: var(--lime); color: var(--lime-ink); }
-.btn-primary:hover { background: #d7fa6a; color: var(--lime-ink); box-shadow: 0 0 30px rgba(198,244,50,0.35); }
-.btn-outline { background: transparent; border-color: var(--border-light); }
-.btn-outline:hover { border-color: var(--lime-text); color: var(--lime-text); background: transparent; }
-.app-tab.active, .filter-tab.active, .seg button.active, .seg .active { background: var(--lime) !important; color: var(--lime-ink) !important; }
-.ai-chat-fab { background: var(--lime) !important; color: var(--lime-ink) !important; box-shadow: 0 8px 30px rgba(198,244,50,0.3) !important; }
-.execute-btn:not(.sell-mode):not(.short-mode), .simulate-btn { background: var(--lime); color: var(--lime-ink); }
-.badge { background: rgba(198,244,50,0.08) !important; border-color: rgba(198,244,50,0.3) !important; color: var(--lime-text) !important; font-size: 12px; }
-.badge-dot, .dash-dot { background: var(--lime) !important; box-shadow: 0 0 8px var(--lime); }
-.lb-you-tag, .pricing-badge { background: var(--lime) !important; color: var(--lime-ink) !important; }
+/* Home hero is a navy band with cream text (the second base color) */
+.hero { background: var(--navy); color: var(--cream); padding-bottom: 72px; }
+.hero .hero-title, .hero .hero-sub, .hero-stats b { color: var(--cream); }
+.hero .hero-sub { color: #c9cfdc; }
+.hero .badge { background: transparent !important; border: 1px solid rgba(245,239,227,0.3) !important; color: var(--cream) !important; }
+.hero .badge-dot { background: var(--cream) !important; box-shadow: none !important; }
+.hero .btn-outline { color: var(--cream); border-color: rgba(245,239,227,0.45); }
+.hero .btn-outline:hover { color: var(--cream); border-color: var(--cream); background: rgba(245,239,227,0.06); }
+.hero-visual { margin-top: 8px; }
+.hero .dashboard-card { border-radius: 16px; border-bottom: 1px solid var(--border); }
+body:has(.hero) .nav:not(.scrolled) .nav-links a, body:has(.hero) .nav:not(.scrolled) .logo,
+body:has(.hero) .nav:not(.scrolled) .btn-ghost { color: var(--cream); }
+body:has(.hero) .nav:not(.scrolled) .hamburger span { background: var(--cream); }
+html[data-theme="dark"] .hero { background: #0a1326; }
+
+/* Buttons: coral ONLY on the main action; everything else is navy or outline */
+.btn, .app-tab, .filter-tab, .user-pill, .plan-pill, .quick-btn, .seg button, .range-btns button { border-radius: 999px; }
+.btn-primary, button.btn-primary, .auth-btn, .execute-btn:not(.sell-mode):not(.short-mode), .adm-btn.primary {
+  background: var(--coral) !important; color: var(--on-accent) !important; border-color: var(--coral) !important; box-shadow: none !important;
+}
+.btn-primary:hover, button.btn-primary:hover, .auth-btn:hover, .execute-btn:not(.sell-mode):not(.short-mode):hover { background: var(--coral-hover) !important; transform: none; }
+.btn-outline { background: transparent; border-color: var(--border-light); color: var(--text); }
+.btn-outline:hover { border-color: var(--text); color: var(--text); background: transparent; }
+/* Secondary filled things (active tabs, toggles, chat bubble) are navy, not coral */
+.app-tab.active, .filter-tab.active, .seg button.active, .range-btns button.active, .ai-pick.active, .sim-speed.active,
+.ai-chat-fab, .ai-msg--user .ai-bubble, .ai-send-btn, .user-avatar, .simulate-btn, .lb-you-tag, .pricing-badge {
+  background: var(--purple) !important; color: var(--on-navy) !important; border-color: var(--purple) !important; box-shadow: none !important;
+}
+.badge { background: transparent !important; border-color: var(--border-light) !important; color: var(--text-muted) !important; }
+.badge-dot, .dash-dot { background: var(--green) !important; box-shadow: none !important; }
 .stock-logo, .pos-logo { border-radius: 50%; }
 
-/* Cards */
-.dashboard-card, .stock-card, .panel, .feature-card, .pricing-card, .ai-card, .goal-card, .testimonial, .cta-card { box-shadow: none !important; }
-.stock-card.selected, .pricing-card--featured { border-color: var(--lime-text) !important; }
-.lb-row.me { background: rgba(198,244,50,0.07); }
+/* Cards: flat, thin borders, no glow */
+.dashboard-card, .stock-card, .panel, .feature-card, .pricing-card, .ai-card, .goal-card, .testimonial, .cta-card { box-shadow: var(--shadow) !important; }
+html[data-theme="dark"] .dashboard-card, html[data-theme="dark"] .stock-card, html[data-theme="dark"] .panel { box-shadow: none !important; }
+.stock-card.selected, .pricing-card--featured { border-color: var(--text) !important; background: var(--bg-card) !important; }
+.lb-row.me { background: var(--bg-card2); }
 .stat-number { background: none !important; -webkit-text-fill-color: var(--text); color: var(--text); font-family: 'Instrument Serif', Georgia, serif; font-weight: 400; }
+.step-number { -webkit-text-stroke: 1px var(--text-faint); font-family: 'Instrument Serif', Georgia, serif; font-weight: 400; font-size: 3.4rem; }
+.insight-bar { background: var(--bg-card2) !important; border-top-color: var(--border) !important; }
+.feature-icon.purple, .plan-pill { background: var(--bg-card2); color: var(--text); }
 .nav.scrolled, .trade-body .nav { background: var(--glass) !important; border-bottom: 1px solid var(--border) !important; box-shadow: none; }
-.mkt-status { border-radius: 12px; }
+.auth-glow-1, .auth-glow-2 { display: none !important; }
+.auth-logo-mark, .logo-mark { box-shadow: none !important; }
+.cta-card::before, .cta-card::after { display: none !important; }
 
-/* Lime glow behind the hero (vertical light rays from the bottom) */
-.hero-rays {
-  position: absolute; left: 50%; top: 120px; translate: -50% 0;
-  width: min(1000px, 130vw); height: 560px;
-  background:
-    radial-gradient(40% 55% at 50% 100%, rgba(198,244,50,0.30), transparent 70%),
-    repeating-linear-gradient(90deg, rgba(198,244,50,0.10) 0 2px, transparent 2px 14px);
-  -webkit-mask-image: radial-gradient(50% 85% at 50% 100%, #000 30%, transparent 75%);
-          mask-image: radial-gradient(50% 85% at 50% 100%, #000 30%, transparent 75%);
-  filter: blur(1px);
-  pointer-events: none;
-}
-[data-theme="light"] .hero-rays { opacity: 0.55; }
-
-/* Stats on both sides of the hero (big screens only) */
+/* Stats on both sides of the hero (big screens only), real numbers */
 .hero-stats { position: absolute; top: 300px; display: flex; flex-direction: column; gap: 40px; z-index: 1; pointer-events: none; }
 .hero-stats--left { left: max(32px, calc(50% - 640px)); text-align: left; }
 .hero-stats--right { right: max(32px, calc(50% - 640px)); text-align: right; }
-.hero-stats b { display: block; font: 400 2.4rem/1 'Instrument Serif', Georgia, serif; color: var(--text); }
-.hero-stats small { display: block; margin-top: 6px; max-width: 160px; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); line-height: 1.4; }
+.hero-stats b { display: block; font: 400 2.4rem/1 'Instrument Serif', Georgia, serif; }
+.hero-stats small { display: block; margin-top: 6px; max-width: 160px; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; color: #aeb6c8; line-height: 1.4; }
 .hero-stats--right small { margin-left: auto; }
 @media (max-width: 1180px) { .hero-stats { display: none; } }
 
-[data-theme="light"] .currency-pick option, [data-theme="light"] .lang-pick option { background: #fff; color: #0b0b0c; }
-::-webkit-scrollbar-thumb { background: #2a2a2e; }
-[data-theme="light"] ::-webkit-scrollbar-thumb { background: #cfcfd2; }
-
-.step-number { -webkit-text-stroke: 1px rgba(198,244,50,0.45); font-family: 'Instrument Serif', Georgia, serif; font-weight: 400; font-size: 3.4rem; }
-[data-theme="light"] .step-number { -webkit-text-stroke: 1px rgba(77,107,0,0.5); }
-.insight-bar { background: rgba(198,244,50,0.05) !important; border-top-color: rgba(198,244,50,0.18) !important; }
-.insight-bar svg { color: var(--lime-text); }
-.pricing-card--featured { background: linear-gradient(160deg, rgba(198,244,50,0.07), var(--bg-card) 60%); }
-.feature-icon.purple, .plan-pill { background: rgba(198,244,50,0.1); color: var(--lime-text); }
-.hero-actions { position: relative; z-index: 1; }
-
-/* Text on accent-colored things: black on lime (dark mode), white on black (light mode) */
-.ai-chat-fab, .ai-msg--user .ai-bubble, .ai-send-btn, .ai-pick.active, .sim-speed.active, button.btn-primary,
-.user-avatar, .range-btns button.active, .adm-btn.primary, .auth-btn { color: var(--on-accent) !important; }
-button.btn-primary, .auth-btn { background: var(--lime) !important; color: var(--lime-ink) !important; }
-.auth-btn:hover { background: #d7fa6a !important; box-shadow: 0 0 30px rgba(198,244,50,0.3) !important; }
-.auth-glow-1, .auth-glow-2 { background: rgba(198,244,50,0.07) !important; }
-.auth-logo-mark { box-shadow: none !important; }
+/* Accessibility: visible focus ring, bigger tap targets on phones */
+:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; }
 @media (max-width: 760px) {
-  .badge { font-size: 10.5px; letter-spacing: 0; }
-  .hero-sub { font-size: 0.86rem; }
+  .btn, .app-tab, .filter-tab, .quick-btn, .ai-chat-fab { min-height: 44px; }
 }
+
+.currency-pick option, .lang-pick option { background: var(--bg-card); color: var(--text); }
+::-webkit-scrollbar-thumb { background: rgba(20,33,61,0.25); }
+html[data-theme="dark"] ::-webkit-scrollbar-thumb { background: rgba(245,239,227,0.2); }
+.hero .dashboard-card { color: var(--text); }
+body:has(.hero) .nav:not(.scrolled) .currency-pick, body:has(.hero) .nav:not(.scrolled) .lang-pick {
+  background-color: transparent; color: var(--cream); border-color: rgba(245,239,227,0.35);
+}
+/* The theme buttons carry data-theme too; keep them on the page's colors */
+#themeSeg button { --purple: inherit; --bg-card2: inherit; --bg-card: inherit; --border: inherit; --border-light: inherit; --text: inherit; --text-muted: inherit; --purple-light: inherit; }
