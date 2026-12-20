@@ -281,12 +281,39 @@ app.post('/api/password', requireAuth, async (req, res) => {
   res.json({ ok: true });
 });
 
+// Delete my own account (App Store rule 5.1.1(v): people must be able to delete their account inside the app).
+// Asks for the password so nobody can do it from an unlocked phone by accident.
+app.post('/api/account/delete', requireAuth, async (req, res) => {
+  const { password } = req.body;
+  const wait = loginByUser.blocked(req.user.id);
+  if (wait) return res.status(429).json({ error: waitMsg(wait) });
+  if (isOwner(req.user)) return res.json({ error: 'The owner account can\'t be deleted from here.' });
+  if (typeof password !== 'string' || !(await bcrypt.compare(password, req.user.hash))) {
+    loginByUser.hit(req.user.id);
+    return res.json({ error: 'That password is wrong.' });
+  }
+  await store.deleteAccount(req.user.id);
+  ADMINS.delete(req.user.id);
+  leaderboardCache = null;
+  req.session = null;
+  res.json({ ok: true });
+});
+
+// Permission to send chat text + a summary of the practice portfolio to Anthropic (App Store rule 5.1.2(i))
+app.post('/api/ai-consent', requireAuth, async (req, res) => {
+  if (req.body.allow === true) req.user.aiConsent = new Date().toISOString();
+  else delete req.user.aiConsent;
+  await store.saveUser(req.user);
+  res.json({ ok: true, aiConsent: !!req.user.aiConsent });
+});
+
 app.get('/api/me', requireAuth, (req, res) => {
   res.json({
     username: req.user.username, userId: req.user.id, createdAt: req.user.createdAt,
     plan: userPlan(req.user), messagesUsedToday: usageToday(req.user),
     isAdmin: isAdmin(req.user), isOwner: isOwner(req.user), remembered: !!req.session.remember,
     tempPassword: !!req.user.tempPassword, announcement: SITE.announcement || '',
+    aiConsent: !!req.user.aiConsent,
   });
 });
 
@@ -746,12 +773,13 @@ app.post('/api/chat', requireAuth, async (req, res) => {
 
   const user  = req.user;
   const plan  = userPlan(user);
+  if (!user.aiConsent) return res.status(403).json({ error: 'Please allow AI chat first.', needConsent: true });
   if (!plan.ais.includes(aiId)) {
-    return res.status(403).json({ error: `${AIS[aiId].name} (${AIS[aiId].title}) is not in the ${plan.name} plan. Upgrade to use it.` });
+    return res.status(403).json({ error: `${AIS[aiId].name} (${AIS[aiId].title}) is not in the ${plan.name} plan. Switch plans to use it (all plans are free during the beta).` });
   }
   const used = usageToday(user);
   if (plan.dailyMessages != null && used >= plan.dailyMessages) {
-    return res.status(429).json({ error: `You've used all ${plan.dailyMessages} AI messages for today on the ${plan.name} plan. Upgrade for more.` });
+    return res.status(429).json({ error: `You've used all ${plan.dailyMessages} AI messages for today on the ${plan.name} plan. Switch plans for more (all plans are free during the beta).` });
   }
   if (!anthropic && !process.env.GROQ_API_KEY) {
     return res.status(503).json({ error: 'The AI is not switched on yet. The site owner needs to add an ANTHROPIC_API_KEY.' });
@@ -931,7 +959,7 @@ app.post('/api/simulate', requireAuth, async (req, res) => {
   const plan = userPlan(req.user), used = usageToday(req.user);
   const aiId = AIS[req.body.ai] ? req.body.ai : 'long';
   const span = interval === '5m' ? `${(days / 12).toFixed(days % 12 ? 2 : 0)} market hours in 5-minute steps` : days >= DAYS_PER_YEAR ? `${+(days / DAYS_PER_YEAR).toFixed(1)} years (${days} trading days)` : `${days} trading days`;
-  if (anthropic && (plan.dailyMessages == null || used < plan.dailyMessages)) {
+  if (anthropic && req.user.aiConsent && (plan.dailyMessages == null || used < plan.dailyMessages)) {
     try {
       const facts = `Simulated ${alloc ? `the user's whole portfolio, worth $${amount.toFixed(2)} now (they paid $${paid.toFixed(2)}), with their real amounts in` : `$${amount} split evenly across`} ${sim.stocks.map(s => `${s.symbol} (${s.name}; ${s.histAnnual != null ? `past growth ${s.histAnnual}%/yr, used ${s.usedAnnual}%/yr, ` : ''}yearly swings about ${s.volAnnual}%)`).join(', ')} for ${span}.
 Expected (middle) result: $${sim.expected}. Likely range (10th-90th percentile): $${sim.low} to $${sim.high}. Chance of ending with a profit: ${sim.profitChance}%. Chance of losing more than 20%: ${sim.bigLossChance}%.${sim.events?.length ? ` In this middle future these events happen: ${sim.events.map(e => `${e.name}${e.symbol ? ' for ' + e.symbol : ''} (${e.change}%)`).join(', ')}.` : ''}${sim.news?.some(n => n.summary) ? ` Recent news: ${sim.news.filter(n => n.summary).map(n => `${n.symbol}: ${n.summary}`).join(' ')}` : ''} Based on ${sim.historyDays} real ${interval === '5m' ? '5-minute price bars' : 'days of prices'} since ${sim.historyFrom}.`;
@@ -1302,7 +1330,27 @@ app.post('/api/translate', async (req, res) => {
 });
 
 // ===== PAGES =====
-app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'views', 'index.html')));
+// Health check: the iPhone app pings this while the free server wakes up (also handy for uptime pingers)
+app.get('/healthz', (req, res) => res.type('text').send('ok'));
+// Where the iPhone app starts: straight into the app, never the marketing home page
+app.get('/app', (req, res) => res.redirect(req.session?.userId ? '/market' : '/login'));
+// Privacy policy, terms and support (needed for the App Store listing)
+const SUPPORT_EMAIL = process.env.SUPPORT_EMAIL || '';
+const legalCache = {};
+['privacy', 'terms', 'support'].forEach(p => app.get('/' + p, (req, res) => {
+  if (!legalCache[p]) {
+    const contact = SUPPORT_EMAIL
+      ? `<a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a>`
+      : 'the contact email on our App Store page';
+    legalCache[p] = fs.readFileSync(path.join(__dirname, 'views', p + '.html'), 'utf8').replace(/\{\{CONTACT\}\}/g, contact);
+  }
+  res.type('html').send(legalCache[p]);
+}));
+app.get('/', (req, res) => {
+  // Inside the iPhone app there is no marketing home page: go straight to the app
+  if (/NexusFloApp/.test(req.get('user-agent') || '')) return res.redirect('/app');
+  res.sendFile(path.join(__dirname, 'views', 'index.html'));
+});
 // The signed-in app: one page file, four sections with their own web addresses
 const APP_PAGES = ['market', 'portfolio', 'leaderboard', 'settings'];
 APP_PAGES.forEach(p => app.get('/' + p, requireAuth, (req, res) => res.sendFile(path.join(__dirname, 'views', 'trade.html'))));

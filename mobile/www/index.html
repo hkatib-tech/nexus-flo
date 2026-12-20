@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Nexus Flo</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #07060a; color: #ece9f5;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
+    .wrap { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 32px; box-sizing: border-box; text-align: center; }
+    img { width: 112px; height: 112px; border-radius: 26px; animation: spin 6s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    h1 { font-size: 26px; margin: 22px 0 6px; letter-spacing: -0.3px; }
+    .tag { color: #a99fc4; font-size: 14px; margin: 0 0 26px; }
+    #msg { color: #cfc8e4; font-size: 15px; line-height: 1.45; min-height: 44px; max-width: 320px; }
+    button { margin-top: 18px; background: #8b3dff; color: #fff; border: 0; border-radius: 14px;
+      padding: 14px 28px; font-size: 16px; font-weight: 600; display: none; }
+    button:active { opacity: .8; }
+    .fine { position: fixed; bottom: max(18px, env(safe-area-inset-bottom)); left: 0; right: 0;
+      color: #6f6788; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <img src="logo.png" alt="" />
+    <h1>Nexus Flo</h1>
+    <p class="tag">Learn investing with paper money</p>
+    <div id="msg">Loading…</div>
+    <button id="retry">Try again</button>
+  </div>
+  <div class="fine">Practice only. No real money is ever used.</div>
+  <script>
+    // The app shows the Nexus Flo site. This page is shown first (and again if the
+    // connection drops), so people see a friendly screen instead of a blank one.
+    var SITE = 'https://nexusflo.onrender.com';
+    var msg = document.getElementById('msg');
+    var retry = document.getElementById('retry');
+    var slowTimer;
+
+    function offline() {
+      clearTimeout(slowTimer);
+      msg.textContent = "Can't reach Nexus Flo. Check your internet connection, then try again.";
+      retry.style.display = 'inline-block';
+    }
+
+    function start() {
+      retry.style.display = 'none';
+      msg.textContent = 'Loading…';
+      if (navigator.onLine === false) { offline(); return; }
+      // The free server sleeps when nobody uses it; waking it can take up to a minute.
+      slowTimer = setTimeout(function () {
+        msg.textContent = 'Starting up… the first open of the day can take up to a minute.';
+      }, 4000);
+      var ctrl = window.AbortController ? new AbortController() : null;
+      var giveUp = setTimeout(function () { if (ctrl) ctrl.abort(); }, 90000);
+      fetch(SITE + '/healthz?t=' + Date.now(), { cache: 'no-store', mode: 'no-cors', signal: ctrl && ctrl.signal })
+        .then(function () {
+          clearTimeout(giveUp); clearTimeout(slowTimer);
+          location.replace(SITE + '/app');
+        })
+        .catch(function () { clearTimeout(giveUp); offline(); });
+    }
+
+    retry.addEventListener('click', start);
+    window.addEventListener('online', function () { if (retry.style.display !== 'none') start(); });
+    start();
+  </script>
+</body>
+</html>

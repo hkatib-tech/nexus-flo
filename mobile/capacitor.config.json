@@ -1,0 +1,30 @@
+{
+  "appId": "com.nexusflo.app",
+  "appName": "Nexus Flo",
+  "webDir": "www",
+  "backgroundColor": "#07060a",
+  "server": {
+    "allowNavigation": [
+      "nexusflo.onrender.com"
+    ],
+    "errorPath": "index.html"
+  },
+  "ios": {
+    "appendUserAgent": "NexusFloApp/1.0",
+    "contentInset": "never",
+    "scrollEnabled": true,
+    "preferredContentMode": "mobile",
+    "limitsNavigationsToAppBoundDomains": false
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 600,
+      "launchAutoHide": true,
+      "backgroundColor": "#07060a",
+      "showSpinner": false
+    },
+    "LocalNotifications": {
+      "iconColor": "#8b3dff"
+    }
+  }
+}

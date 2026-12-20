@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#07060a" />
+  <link rel="icon" type="image/png" href="/img/favicon.png" />
+  <title>Help · Nexus Flo</title>
+  <style>
+    body { margin: 0; background: #07060a; color: #e9e6f2; font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif; }
+    main { max-width: 720px; margin: 0 auto; padding: calc(28px + env(safe-area-inset-top)) 22px calc(48px + env(safe-area-inset-bottom)); }
+    a { color: #b48cff; }
+    h1 { font-size: 28px; margin: 18px 0 4px; }
+    h2 { font-size: 19px; margin: 28px 0 6px; }
+    .muted { color: #9d95b5; font-size: 14px; }
+    .back { display: inline-block; text-decoration: none; font-size: 15px; }
+    li { margin: 4px 0; }
+    .box { background: #14121c; border: 1px solid #2a2638; border-radius: 14px; padding: 14px 16px; margin: 18px 0; }
+  </style>
+</head>
+<body>
+<main>
+  <a class="back" href="javascript:history.length > 1 ? history.back() : location.assign('/app')">← Back</a>
+  <h1>Help &amp; contact</h1>
+  <p>Nexus Flo helps you learn investing with <strong>paper money</strong>: you get $10,000 of pretend cash, trade real stocks at real prices, and ask friendly AI coaches what's going on. No real money is ever used.</p>
+
+  <h2>Common questions</h2>
+  <p><strong>Is any of this real money?</strong><br>No. All cash and trades are pretend. You can't deposit or withdraw anything.</p>
+  <p><strong>Why are prices not moving?</strong><br>The US stock market is open 9:30 AM–4 PM New York time on weekdays (5:30 PM–12 AM in Saudi Arabia). Outside those hours, prices stay still or show pre-market / after-hours prices.</p>
+  <p><strong>The app is slow the first time I open it.</strong><br>Our server sleeps when nobody is using it. The first open can take up to a minute; after that it's fast.</p>
+  <p><strong>How do I start over?</strong><br>Settings → Reset paper money.</p>
+  <p><strong>How do I delete my account?</strong><br>Settings → Delete my account. Type your password and it's gone right away.</p>
+  <p><strong>I forgot my password.</strong><br>Contact us below with your username and we'll help.</p>
+
+  <h2>Contact us</h2>
+  <div class="box">Email {{CONTACT}}. We usually answer within a few days.</div>
+
+  <p class="muted" style="margin-top:36px"><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="/support">Help &amp; contact</a></p>
+</main>
+</body>
+</html>
